@@ -544,7 +544,7 @@
   function revealDecision(key) {
     const d = key ? $('panel').querySelector(`details.decision[data-key="${CSS.escape(key)}"]`) : null;
     if (!d) return false;
-    const fold = d.closest('details.fold'); if (fold) fold.open = true;
+    const fold = d.closest('details.fold'); if (fold) { fold.open = true; foldsSet.set(panelShown + ' :: ' + foldKey(fold), true); }
     d.open = true; d.scrollIntoView({ block: 'start', behavior: 'smooth' });
     return true;
   }
@@ -2002,20 +2002,37 @@
       f.addEventListener('input', () => { if (f.value) drafts.set(key, f.value); else drafts.delete(key); });
     });
   }
-  /** What a fold of the Step panel is known by from one drawing to the next: the folds it sits in and its label, the counts left out. */
+  /**
+   * What a fold of the Step panel is known by from one drawing to the next: the folds it sits in and its label (a
+   * chat turn's with its time), the counts left out.
+   */
   const foldKey = d => {
     const parts = [];
     for (let n = d; n && n.id !== 'panel'; n = n.parentElement) {
       if (n.tagName !== 'DETAILS') continue;
       const sum = n.querySelector(':scope > summary');
-      const label = sum ? [...sum.childNodes].filter(c => !(c.classList && (c.classList.contains('when') || c.classList.contains('cnt')))).map(c => c.textContent).join('') : '';
-      parts.unshift(n.dataset.key || label.replace(/\(\d+\)/g, '').replace(/\s+/g, ' ').trim().slice(0, 80));
+      const label = sum ? [...sum.childNodes].filter(c => !(c.classList && c.classList.contains('cnt'))).map(c => c.textContent).join(' ') : '';
+      parts.unshift(n.dataset.key || label.replace(/\(\d+\)/g, '').replace(/\s+/g, ' ').trim().slice(0, 120));
     }
     return parts.join(' › ');
   };
   const panelFolds = el => [...el.querySelectorAll('details')].filter(d => !d.matches('.decision, .menu'));
-  /** The world and stage the Step panel shows: folds are kept only from one drawing of a stage to the next of the same. */
+  /**
+   * The folds of the Step panel the person opened or closed themselves, by stage and fold: only those are put back
+   * as they left them. A fold nobody touched opens and closes as its content says (a first open mark opens its fold).
+   */
+  const foldsSet = new Map();
+  /** The world and stage the Step panel shows. */
   let panelShown = '';
+  function keepFolds(el) {
+    panelFolds(el).forEach(d => {
+      const key = panelShown + ' :: ' + foldKey(d);
+      if (foldsSet.has(key)) d.open = foldsSet.get(key);
+      const sum = d.querySelector(':scope > summary');
+      // A click on the summary (a key press on it counts as one) is the person's own doing; the state is read once the fold has moved.
+      if (sum) sum.addEventListener('click', () => setTimeout(() => foldsSet.set(key, d.open), 0));
+    });
+  }
   const latestSeen = new Map();
   /** The decisions whose graph is still to draw, by key; a graph is drawn once, when its block first opens. */
   const graphOf = new Map();
@@ -2061,7 +2078,6 @@
   function renderPanel(run) {
     const el = $('panel');
     graphOf.clear();
-    const shownBefore = panelShown;
     panelShown = '';
     if (!run) { el.innerHTML = `<h2>${esc(Wc('step'))}</h2><div class="empty">No ${esc(w('world'))} yet.</div>`; return; }
     const view = overview(run).find(v => v.level === selected);
@@ -2121,16 +2137,13 @@
     html += `<details class="fold"${pops.some(ev => ev.status === 'open') ? ' open' : ''}><summary>On this stage (${pops.length})</summary>${marksBlock(pops, run.world, view.level)}</details>`;
     html += turnsBlock(turns, `Chat around this ${w('stage')}`);
     html += filesBlock(all, `Files touched in this ${w('stage')}`, false, run);
-    // The same stage drawn again keeps what the person did to it: the folds they opened or closed, the field they
-    // were typing in, and (through the drafts) what they typed.
-    const shownNow = run.id + '|' + selected;
-    const folds = new Map();
-    if (shownBefore === shownNow) panelFolds(el).forEach(d => folds.set(foldKey(d), d.open));
+    // A stage drawn again keeps what the person did to it: the folds they opened or closed, the field they were
+    // typing in, and (through the drafts) what they typed.
     const typingIn = document.activeElement && el.contains(document.activeElement) && document.activeElement.matches('.notebox textarea, form.addmark input[type=text]') ? document.activeElement : null;
     const caret = typingIn ? { key: draftKey(typingIn), from: typingIn.selectionStart, to: typingIn.selectionEnd } : null;
     el.innerHTML = html;
-    panelShown = shownNow;
-    panelFolds(el).forEach(d => { const key = foldKey(d); if (folds.has(key)) d.open = folds.get(key); });
+    panelShown = run.id + '|' + selected;
+    keepFolds(el);
     keepDrafts(el);
     if (caret && caret.key) {
       const again = [...el.querySelectorAll('.notebox textarea, form.addmark input[type=text]')].find(f => draftKey(f) === caret.key);
@@ -2490,7 +2503,7 @@
   let pageError = '';
   function renderLive() {
     const waiting = !!(state && state.card && answered !== state.card.id);
-    const html = failures > 3 ? 'the board server is gone; reopen it with /siui board' : failures ? 'reconnecting…' : pageError ? `page error: ${esc(pageError)}` : state && state.recordTrouble ? '<span title="The file is there but is not a record that can be read. The board shows the last copy it read; nothing is written until the file is mended or moved away.">the decisions file cannot be read · showing its last copy</span>' : waiting ? '<button class="jump" type="button"><span class="dot"></span>card waiting · go</button>' : 'live';
+    const html = failures > 3 ? 'the board server is gone; reopen it with /siui board' : failures ? 'reconnecting…' : pageError ? `page error: ${esc(pageError)}` : state && state.recordTrouble ? '<span title="The file is there but is not a record that can be read. The board shows what it last read of it, or nothing; nothing is written to it until the file is mended or moved away.">the decisions file cannot be read · nothing is written to it</span>' : waiting ? '<button class="jump" type="button"><span class="dot"></span>card waiting · go</button>' : 'live';
     if (setHtml($('live'), html)) { const jump = $('live').querySelector('.jump'); if (jump) jump.addEventListener('click', jumpToCard); }
   }
 

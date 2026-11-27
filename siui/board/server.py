@@ -634,6 +634,14 @@ class Board:
             world = int(body.get("world"))
         except (TypeError, ValueError):
             return {"ok": False, "error": "a world is required"}
+        # Where the project stands is asked of git first, without the record held: the plugin is not kept waiting.
+        seen = self.read_record(fresh=True)
+        for run in seen.get("runs", []) if isinstance(seen, dict) else []:
+            if isinstance(run, dict) and run.get("world") == world and run.get("finishedAt") is None and run.get("pack") != "side" and world != 0:
+                road = self.on_a_road(run)
+                if road:
+                    return {"ok": False, "error": f"the project is on road {road} of a forked stage; merge the fork first (in the chat: /siui merge a, b or both), "
+                                                  "or check out your own branch, then abandon. Closed now, the work would stay on the road's branch."}
         with self.editing():
             record = self.read_record(fresh=True)
             if not isinstance(record, dict):
@@ -641,10 +649,6 @@ class Board:
             closed = False
             for run in record.get("runs", []):
                 if run.get("world") == world and run.get("finishedAt") is None and run.get("pack") != "side" and world != 0:
-                    road = self.on_a_road(run)
-                    if road:
-                        return {"ok": False, "error": f"the project is on road {road} of a forked stage; merge the fork first (in the chat: /siui merge a, b or both), "
-                                                      "or check out your own branch, then abandon. Closed now, the work would stay on the road's branch."}
                     today = time.strftime("%Y-%m-%d", time.gmtime())
                     run["finishedAt"] = today
                     run["abandonedAt"] = today
@@ -810,16 +814,17 @@ class Board:
             return json.loads(self.last_record) if self.last_record is not None else default
         self.record_missing_since = None
         # A record is an object with a list of runs: what the plugin and the launcher take for one, too. Anything
-        # else that parses (another file's JSON, a list) is shown as it is and never edited.
+        # else that parses (another file's JSON, a list) is treated as a file that does not: never edited, and the
+        # last record read is what the page goes on showing.
         if isinstance(record, dict) and isinstance(record.get("runs"), list):
             self.last_record = text
             self.record_bad_since = None
-        else:
-            if self.record_bad_since is None:
-                self.record_bad_since = time.monotonic()
-            if fresh:
-                return None
-        return record
+            return record
+        if self.record_bad_since is None:
+            self.record_bad_since = time.monotonic()
+        if fresh:
+            return None
+        return json.loads(self.last_record) if self.last_record is not None else default
 
     def record_trouble(self):
         """Whether the record's file has been there and unreadable for longer than a write takes: broken, not in

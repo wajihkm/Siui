@@ -120,6 +120,19 @@ def read(path, tries=3, pause=0.1):
     raise Unreadable(why)
 
 
+def replace(source, target, tries=40, pause=0.025):
+    """One rename over the file. Windows refuses it for as long as another program has the file open to read it
+    (the board's page asks for the state every moment): tried again for a second there, then the refusal stands."""
+    for attempt in range(tries):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if os.name != "nt" or attempt == tries - 1:
+                raise
+            time.sleep(pause)
+
+
 def write_json(path, data):
     """Writes the file whole: a temp file of its own beside it, then one rename, so a reader never sees half of it.
     Text is written as it is, not as escapes, so a title in Arabic reads as one in the file; the file keeps the
@@ -128,7 +141,8 @@ def write_json(path, data):
         payload = (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     except UnicodeEncodeError:  # half of a surrogate pair, which UTF-8 cannot hold: escapes then
         payload = (json.dumps(data, indent=2) + "\n").encode("ascii")
-    tmp = f"{path}.{os.getpid()}-{threading.get_ident()}-{time.time_ns()}.tmp"
+    # The name is one the ignore file beside the record knows (`decisions.json.tmp-*`), should one ever be left.
+    tmp = f"{path}.tmp-{os.getpid()}-{threading.get_ident()}-{time.time_ns()}"
     done = False
     try:
         with open(tmp, "xb") as handle:
@@ -137,7 +151,7 @@ def write_json(path, data):
             os.chmod(tmp, stat.S_IMODE(os.stat(path).st_mode))
         except OSError:
             pass  # a new file: the mode the system gives
-        os.replace(tmp, path)
+        replace(tmp, path)
         done = True
     finally:
         if not done:
@@ -164,8 +178,9 @@ def _list(value):
     return value if isinstance(value, list) else []
 
 
-def merge_fields(was, mine, theirs, skip=()):
-    """One entry, field by field: a field changed here since it was read is this side's; every other is the file's."""
+def merge_fields(was, mine, theirs, skip=(), keep=()):
+    """One entry, field by field: a field changed here since it was read is this side's; every other is the file's.
+    A field this side no longer has goes, unless it is one of `keep`."""
     out = dict(theirs)
     for key in list(dict.fromkeys([*was, *mine])):
         if key in skip:
@@ -173,9 +188,18 @@ def merge_fields(was, mine, theirs, skip=()):
         if key in mine:
             if key not in was or not same(mine[key], was[key]):
                 out[key] = mine[key]
-        elif key in out:
+        elif key in out and key not in keep:
             del out[key]  # taken out here
     return out
+
+
+# What the board writes on a decision, and the plugin's own mark that its work was done. The plugin never takes one
+# out: a card answered again is made anew there, without them, and the notes written on it must stay.
+BOARD_FIELDS = ("queued", "started", "built", "notes", "note")
+
+
+def merge_decision(was, mine, theirs):
+    return merge_fields(was, mine, theirs, keep=BOARD_FIELDS)
 
 
 def _by_key(entries, key):
@@ -238,29 +262,57 @@ def merge_run(was, mine, theirs):
         if name in mine or name in theirs:
             out[name] = merge_fields(_dict(was.get(name)), _dict(mine.get(name)), _dict(theirs.get(name)))
     out["decisions"] = merge_entries(_list(was.get("decisions")), _list(mine.get("decisions")), _list(theirs.get("decisions")),
-                                     _decision_key, merge_fields, _answered_anew)
+                                     _decision_key, merge_decision, _answered_anew)
     return out
 
 
-def merge(base, mine, disk):
+def _never(mine, was):
+    return False
+
+
+def _whole_decision(was, mine, theirs):
+    """This side's entry as it is, with what the board wrote on the file's when this side's lacks it."""
+    return {**{key: value for key, value in theirs.items() if key in BOARD_FIELDS}, **mine}
+
+
+def _whole_run(was, mine, theirs):
+    out = dict(mine)
+    for name in RUN_MAPS:
+        if name in mine or name in theirs:
+            out[name] = {**_dict(theirs.get(name)), **_dict(mine.get(name))}
+    out["decisions"] = merge_entries([], _list(mine.get("decisions")), _list(theirs.get("decisions")), _decision_key, _whole_decision, _never)
+    return out
+
+
+def merge(base, mine, disk, whole=False):
     """The record to write: the file as it is now (`disk`) with what this side changed between `base`, the record as
     it read it, and `mine`, the record as it holds it. With no file, what this side holds is written whole: a record
-    that was there a moment ago was not deleted on purpose in that moment."""
+    that was there a moment ago was not deleted on purpose in that moment.
+
+    `whole` is for a file git has just replaced with another branch's (a road switched or merged), which is older
+    than what this side holds: every entry this side holds goes over the file's as it is, keeping only what the
+    board wrote on a decision; what the file alone has stays, so no road's answer is lost. `base` is not looked at."""
     if disk is None:
         return mine
     out = dict(disk)
-    out["runs"] = merge_entries(_list(base.get("runs")), _list(mine.get("runs")), _list(disk.get("runs")),
-                                _id_key, merge_run, lambda one, had: not same(one, had))
-    if "events" in mine or "events" in disk:
-        out["events"] = merge_entries(_list(base.get("events")), _list(mine.get("events")), _list(disk.get("events")),
-                                      _id_key, merge_fields, lambda one, had: False)
+    if whole:
+        out["runs"] = merge_entries([], _list(mine.get("runs")), _list(disk.get("runs")), _id_key, _whole_run, _never)
+        if "events" in mine or "events" in disk:
+            out["events"] = merge_entries([], _list(mine.get("events")), _list(disk.get("events")), _id_key, lambda was, own, theirs: own, _never)
+    else:
+        out["runs"] = merge_entries(_list(base.get("runs")), _list(mine.get("runs")), _list(disk.get("runs")),
+                                    _id_key, merge_run, lambda one, had: not same(one, had))
+        if "events" in mine or "events" in disk:
+            out["events"] = merge_entries(_list(base.get("events")), _list(mine.get("events")), _list(disk.get("events")),
+                                          _id_key, merge_fields, _never)
     out.setdefault("format", 1)
     return out
 
 
-def put(path, base, mine, lock):
-    """Writes what this side changed into the record's file, under the lock. Raises Unreadable when the file is there
-    and is not a record (it is left as it is), Busy when the lock was not free in time."""
+def put(path, base, mine, lock, whole=False):
+    """Writes what this side changed into the record's file, under the lock; with `whole`, all it holds (see
+    `merge`). Raises Unreadable when the file is there and is not a record (it is left as it is), Busy when the
+    lock was not free in time."""
     with locked(lock):
         disk = read(path)
         if disk is None and (_list(base.get("runs")) or _list(base.get("events"))):
@@ -270,7 +322,7 @@ def put(path, base, mine, lock):
                 disk = read(path)
                 if disk is not None:
                     break
-        merged = merge(base, mine, disk)
+        merged = merge(base, mine, disk, whole)
         folder = os.path.dirname(path)
         if folder:
             os.makedirs(folder, exist_ok=True)

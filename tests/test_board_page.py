@@ -438,7 +438,12 @@ DRAFT_DRIVER = "(async () => {" + LEAVE + """
     await sleep(100);
     const fold = [...document.querySelectorAll('#panel details.fold')].find(d => /^On this stage/.test(d.querySelector('summary').textContent));
     out.foldWasOpen = fold.open;
-    fold.open = !fold.open;
+    fold.querySelector('summary').click();
+    await sleep(60);
+    // A fold nobody touched: its state at the next drawing is what its content says, here as it starts.
+    const untouched = [...document.querySelectorAll('#panel details.fold')].find(d => /^Files touched/.test(d.querySelector('summary').textContent));
+    out.untouchedStarts = untouched ? untouched.open : null;
+    if (untouched) untouched.open = !untouched.open;  // moved by a program, not by the person
     const box = block.querySelector('.notebox textarea');
     box.focus();
     box.value = 'a note half written';
@@ -460,6 +465,8 @@ DRAFT_DRIVER = "(async () => {" + LEAVE + """
     out.caret = boxAgain ? boxAgain.selectionStart : null;
     out.blockOpen = !!again && again.open;
     out.foldOpen = foldAgain ? foldAgain.open : null;
+    const untouchedAgain = [...document.querySelectorAll('#panel details.fold')].find(d => /^Files touched/.test(d.querySelector('summary').textContent));
+    out.untouchedNow = untouchedAgain ? untouchedAgain.open : null;
     out.mark = (document.querySelector('#panel form.addmark input[name=title]') || {}).value;
     // Another stage: nothing typed for the first one shows up there.
     const other = [...document.querySelectorAll('#panel [data-go]')][0];
@@ -520,7 +527,9 @@ class Redrawing(unittest.TestCase):
         self.assertTrue(seen["focused"], "the field being typed in lost the caret")
         self.assertEqual(seen["caret"], 6)
         self.assertTrue(seen["blockOpen"], "the decision that was open closed")
-        self.assertEqual(seen["foldOpen"], not seen["foldWasOpen"], "a fold went back to how it starts")
+        self.assertEqual(seen["foldOpen"], not seen["foldWasOpen"], "a fold the person moved went back to how it starts")
+        self.assertIsNotNone(seen["untouchedStarts"])
+        self.assertEqual(seen["untouchedNow"], seen["untouchedStarts"], "a fold the person never touched was kept as a program left it")
         self.assertEqual(seen["mark"], "a mark half named")
         self.assertEqual(seen["elsewhere"], [], "a draft showed up on another decision")
 

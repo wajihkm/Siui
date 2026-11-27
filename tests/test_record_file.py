@@ -17,6 +17,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hostile  # noqa: E402
@@ -96,17 +97,55 @@ class Merging(unittest.TestCase):
         self.assertEqual(find(recordfile.merge(base, again, disk), "1-2", "tests")["answer"], "no")
 
     def test_an_answer_given_again_keeps_the_notes_written_on_the_board(self):
-        base = record()
-        find(base, "1-2", "tests").update(via="skipped", answer="skipped")
-        disk = copy.deepcopy(base)
-        find(disk, "1-2", "tests")["notes"] = [{"at": "t", "text": "think about CI"}]
-        mine = copy.deepcopy(base)
-        at = next(i for i, one in enumerate(mine["runs"][0]["decisions"]) if one["id"] == "tests")
-        mine["runs"][0]["decisions"][at] = decision("1-2", "tests", answer="pytest")  # no `via` any more
-        merged = find(recordfile.merge(base, mine, disk), "1-2", "tests")
-        self.assertEqual(merged["answer"], "pytest")
-        self.assertNotIn("via", merged)
-        self.assertEqual(merged["notes"][0]["text"], "think about CI")
+        """The plugin makes a card answered again anew, without what the board wrote on the old entry. Whether that
+        was written before the plugin read the record (the usual case) or between its read and its write, it stays."""
+        for when in ("before the read", "between the read and the write"):
+            base = record()
+            find(base, "1-2", "tests").update(via="skipped", answer="skipped", why="left for later")
+            disk = copy.deepcopy(base)
+            written = {"notes": [{"at": "t", "text": "think about CI"}], "note": "think about CI", "queued": True, "built": True}
+            find(disk, "1-2", "tests").update(written)
+            if when == "before the read":
+                base = copy.deepcopy(disk)
+            mine = copy.deepcopy(base)
+            at = next(i for i, one in enumerate(mine["runs"][0]["decisions"]) if one["id"] == "tests")
+            mine["runs"][0]["decisions"][at] = decision("1-2", "tests", answer="pytest")  # a new entry: no `via`, no `why`, no notes
+            merged = find(recordfile.merge(base, mine, disk), "1-2", "tests")
+            self.assertEqual(merged["answer"], "pytest", when)
+            self.assertNotIn("via", merged, when)
+            self.assertNotIn("why", merged, "a field of the plugin's own that it took out stayed")
+            for field, value in written.items():
+                self.assertEqual(merged.get(field), value, f"{field}, written on the board {when}, was lost")
+
+    def test_after_git_brought_another_branchs_record_what_is_held_goes_over_it_whole(self):
+        """A road switch or a merge puts the other road's record on disk, older than what the plugin holds. It then
+        writes whole: each entry it holds goes over the file's, and what the file alone has stays."""
+        held = record()  # the road worked on: a mark done, a note, a card answered that the other road has as skipped
+        held["events"][0].update(status="done", doneAt="2026-11-27T10:00:00Z")
+        find(held, "1-1", "name")["notes"] = [{"at": "t", "text": "written on this road"}]
+        held["runs"][0]["decisions"].append(decision("1-2b", "on-this-road"))
+        held["runs"].append({"id": "demo/side", "target": "demo", "pack": "side", "world": 0, "startedAt": "2026-11-27", "finishedAt": None,
+                             "levels": {}, "decisions": [decision("0-202611", "aside", via="chat")]})
+        other = record()  # the other road's file, as git brought it
+        find(other, "1-2", "tests").update(via="skipped", answer="skipped", notes=[{"at": "t", "text": "a note on the other road"}])
+        other["events"][0]["doneAt"] = "stale"
+        other["runs"][0].update(finishedAt="2026-11-01", abandonedAt="2026-11-01")
+        other["runs"][0]["levels"]["1-2a"] = "open"
+        other["runs"][0]["decisions"].append(decision("1-2a", "on-the-other-road"))
+        other["events"].append({"id": "check-other-090900", "kind": "check", "title": "Other", "world": 1, "level": "1-2a", "at": "t", "status": "open"})
+        merged = recordfile.merge(copy.deepcopy(held), held, other, whole=True)
+        self.assertEqual(merged["events"][0], held["events"][0])
+        self.assertEqual(find(merged, "1-1", "name")["notes"][0]["text"], "written on this road")
+        self.assertEqual(find(merged, "1-2", "tests")["answer"], "yes")
+        self.assertNotIn("via", find(merged, "1-2", "tests"), "an answered card took the other road's skipped mark")
+        self.assertEqual(find(merged, "1-2", "tests")["notes"][0]["text"], "a note on the other road")
+        self.assertIsNone(merged["runs"][0]["finishedAt"])
+        self.assertNotIn("abandonedAt", merged["runs"][0])
+        self.assertEqual(merged["runs"][0]["levels"], {"1-1": "done", "1-2": "open", "1-2a": "open"})
+        self.assertIsNotNone(find(merged, "1-2b", "on-this-road"))
+        self.assertIsNotNone(find(merged, "1-2a", "on-the-other-road"), "what the other road alone had was lost")
+        self.assertIsNotNone(find(merged, "0-202611", "aside"), "a side quest noted on this road was lost")
+        self.assertEqual([one["id"] for one in merged["events"]], ["enemy-leak-090000", "check-other-090900"])
 
     def test_worlds_from_both_sides_and_the_stages_of_one_key_by_key(self):
         base = record()
@@ -203,7 +242,32 @@ class Writing(unittest.TestCase):
         after = json.loads(self.held())
         self.assertEqual(find(after, "1-1", "name")["note"], "from the board")
         self.assertIsNotNone(find(after, "1-2", "deploy"))
-        self.assertFalse([one for one in os.listdir(os.path.dirname(self.path)) if one.endswith(".tmp")])
+        self.assertEqual(os.listdir(os.path.dirname(self.path)), ["decisions.json"], "a temporary file was left beside the record")
+
+    def test_the_launcher_lays_the_whole_record_over_another_branchs(self):
+        held = record()
+        held["events"][0]["status"] = "done"
+        other = record()
+        other["runs"][0]["decisions"].append(decision("1-2a", "on-the-other-road"))
+        self.on_disk(other)
+        files = [os.path.join(self.folder, f"record-whole-{kind}.json") for kind in ("base", "mine")]
+        for path in files:
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(held, handle)
+        done = subprocess.run([sys.executable, "-I", LAUNCH, "record", self.lock, self.path, *files, "whole"], capture_output=True, text=True, timeout=60)
+        self.assertEqual(json.loads(done.stdout.strip()), {"ok": True}, done.stderr)
+        after = json.loads(self.held())
+        self.assertEqual(after["events"][0]["status"], "done", "with the same record read and held, nothing would be written but for `whole`")
+        self.assertIsNotNone(find(after, "1-2a", "on-the-other-road"))
+        # Any other sixth word is no verb of the launcher: nothing is written.
+        for path in files:
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(record(), handle)
+        done = subprocess.run([sys.executable, "-I", LAUNCH, "record", self.lock, self.path, *files, "all"], capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 2)
+        self.assertEqual(json.loads(self.held()), after)
+        for path in files:
+            os.remove(path)
 
     def test_a_first_record_is_made_with_its_folder(self):
         shutil.rmtree(os.path.dirname(self.path))
@@ -247,6 +311,37 @@ class Writing(unittest.TestCase):
         os.remove(self.path)
         recordfile.put(self.path, base, mine, self.lock)
         self.assertEqual(json.loads(self.held()), mine)
+
+    def test_a_rename_windows_refuses_for_a_moment_is_tried_again(self):
+        """On Windows a file another program has open to read cannot be renamed over; the page reads the record every
+        moment. The rename is tried again there, and a refusal that lasts is still an error, the old file whole."""
+        self.on_disk(record())
+        real, calls = os.replace, []
+
+        def refused_twice(source, target):
+            calls.append(source)
+            if len(calls) <= 2:
+                raise PermissionError(13, "Access is denied")
+            return real(source, target)
+
+        mine = record()
+        mine["runs"][0]["decisions"].append(decision("1-2", "deploy"))
+        with mock.patch.object(recordfile.os, "name", "nt"), mock.patch.object(recordfile.os, "replace", refused_twice):
+            recordfile.put(self.path, record(), mine, self.lock)
+        self.assertEqual(len(calls), 3)
+        self.assertIsNotNone(find(json.loads(self.held()), "1-2", "deploy"))
+        before = self.held()
+        # Elsewhere a refusal is no passing thing, and one that lasts on Windows is an error too: nothing half-written, no file left.
+        for name in ("posix", "nt"):
+            with mock.patch.object(recordfile.os, "name", name), mock.patch.object(recordfile.os, "replace", side_effect=PermissionError(13, "denied")) as tried:
+                with self.assertRaises(PermissionError):
+                    recordfile.replace(self.path + ".x", self.path, tries=3, pause=0)
+                self.assertEqual(tried.call_count, 1 if name == "posix" else 3)
+        with mock.patch.object(recordfile.os, "replace", side_effect=PermissionError(13, "denied")):
+            with self.assertRaises(PermissionError):
+                recordfile.put(self.path, record(), mine, self.lock)
+        self.assertEqual(self.held(), before)
+        self.assertEqual(os.listdir(os.path.dirname(self.path)), ["decisions.json"])
 
     def test_what_is_handed_in_must_be_a_record(self):
         self.on_disk(record())
@@ -430,6 +525,16 @@ class BesideTheServer(unittest.TestCase):
         self.assertEqual(self.plugin_writes(record(), mine)["why"], "unreadable")
         with open(self.path, encoding="utf-8") as handle:
             self.assertEqual(handle.read(), broken, "the broken file was written over")
+        # A file that is JSON and not a record is the same trouble: the last copy stays on the page, not an empty board.
+        for other in ('{"runs": "oops"}', '["a list"]', '{"name": "another file altogether"}'):
+            with open(self.path, "w", encoding="utf-8") as handle:
+                handle.write(other)
+            _, state, _ = self.board.call("GET", "/state")
+            self.assertEqual((state["recordTrouble"], len(state["record"]["runs"])), (True, 1), other)
+            _, answer, _ = self.board.call("POST", "/note", {"level": "1-1", "id": "name", "note": "x"})
+            self.assertEqual(answer.get("ok"), False, other)
+            with open(self.path, encoding="utf-8") as handle:
+                self.assertEqual(handle.read(), other)
         # Mended, everything goes on.
         with open(self.path, "w", encoding="utf-8") as handle:
             json.dump(record(), handle)

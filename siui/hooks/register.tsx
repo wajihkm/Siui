@@ -77,7 +77,7 @@ import {
   timeSuffix,
   writeRecord,
 } from './record'
-import type { GameRecord, GameRun, Routed } from './record'
+import type { GameRecord, Routed } from './record'
 import { resolveSources, skillPaths } from './sources'
 
 const TOOL_CARD = 'mcp__siui__card'
@@ -167,39 +167,18 @@ async function doFork($: EngineInterface, root: string, recordRel: string, level
     commit: made.checkpoint,
     branch: made.base,
   })
-  await writeRecord($, root, record, recordRel)
+  // Git has made the roads and switched to one: the record must follow.
+  await writeRecord($, root, record, recordRel, { must: true })
 
   return { text: `Forked ${level}: roads a and b from checkpoint ${made.checkpoint.slice(0, 7)}; road a (${made.branches.a}) is on disk.`, fork: made }
 }
 
 /**
- * After git put another branch's files on disk, the record there is that
- * branch's: what the record held before is joined into it, so no answer of
- * either road is lost and no mark. Returns the run as the record on disk now
- * holds it.
+ * Puts the other road on disk. The record is the present's on either road:
+ * git brings the other road's file with its branch, and the record held here
+ * (the newer of the two, since this road was the one worked on) is laid over
+ * it whole, so every answer, mark and note of both roads is in it.
  */
-function joinRoads(after: GameRecord, before: GameRecord, run: GameRun): GameRun {
-  let target = after.runs.find(one => one.id === run.id)
-  if (!target) {
-    after.runs.push(run)
-    target = run
-  } else {
-    for (const one of run.decisions) {
-      if (!target.decisions.some(had => had.level === one.level && had.id === one.id)) target.decisions.push(one)
-    }
-    for (const level of Object.keys(run.levels)) if (target.levels[level] === undefined) target.levels[level] = run.levels[level] as 'open' | 'done'
-    target.levelTitles = { ...(run.levelTitles ?? {}), ...(target.levelTitles ?? {}) }
-    target.levelCounts = { ...(run.levelCounts ?? {}), ...(target.levelCounts ?? {}) }
-    target.roads = { ...(run.roads ?? {}), ...(target.roads ?? {}) }
-  }
-  for (const one of before.events ?? []) {
-    if (!(after.events ?? []).some(had => had.id === one.id)) putEvent(after, one)
-  }
-
-  return target
-}
-
-/** Puts the other road on disk; the records of both roads are joined so each knows the other's answers. */
 async function doRoad($: EngineInterface, root: string, recordRel: string, road: 'a' | 'b', levelGiven = ''): Promise<{ text: string; ok: boolean }> {
   const before = await readRecord($, root, recordRel)
   const run = openRun(before)
@@ -214,12 +193,11 @@ async function doRoad($: EngineInterface, root: string, recordRel: string, road:
   if (mode === undefined) return { text: `No switch: ${NOT_ASKED}.`, ok: false }
   const switched = await switchRoad($, root, fork, road, mode)
   if ('error' in switched) return { text: `No switch: ${switched.error}.`, ok: false }
-  // The tree now holds the other road's record: join what this road knew into it.
-  const after = await readRecord($, root, recordRel)
-  const target = joinRoads(after, before, run)
-  target.roads = { ...(target.roads ?? {}), [fork.level]: { ...fork, onDisk: road } }
-  target.levels[`${fork.level}${road}`] = target.levels[`${fork.level}${road}`] ?? 'open'
-  await writeRecord($, root, after, recordRel)
+  // The tree now holds the other road's record; the one held here goes over it whole. Git has acted, so the
+  // record must follow: a refusal here would leave the two out of step.
+  run.roads = { ...(run.roads ?? {}), [fork.level]: { ...fork, onDisk: road } }
+  run.levels[`${fork.level}${road}`] = run.levels[`${fork.level}${road}`] ?? 'open'
+  await writeRecord($, root, before, recordRel, { whole: true, must: true })
 
   return { text: `Road ${road} of ${fork.level} is on disk now (${fork.branches[road]}).`, ok: true }
 }
@@ -236,14 +214,13 @@ async function doMerge($: EngineInterface, root: string, recordRel: string, keep
   const merged = await mergeRoads($, root, fork, keep, mode)
   if ('error' in merged) return { text: `No merge: ${merged.error}.`, ok: false }
   const kept: 'a' | 'b' = keep === 'b' ? 'b' : 'a'
-  // The tree now holds the base with the kept road merged in, and that road's record: when it is not the road the
-  // project stood on, the answers given on this one since the last switch are joined into it, as a switch does.
-  const after = await readRecord($, root, recordRel)
-  const target = joinRoads(after, record, run)
-  target.roads = { ...(target.roads ?? {}), [fork.level]: { ...fork, onDisk: kept, merged: keep, tag: merged.tag } }
-  target.levels[`${fork.level}${kept}`] = 'done'
-  if (keep !== 'both') target.levels[`${fork.level}${kept === 'a' ? 'b' : 'a'}`] = 'done'
-  await writeRecord($, root, after, recordRel)
+  // The tree now holds the base with the kept road merged in, and that road's record, which is not the present's
+  // when the project stood on the other road. The record held here goes over it whole, as at a switch; and since
+  // git has acted, the record must follow.
+  run.roads = { ...(run.roads ?? {}), [fork.level]: { ...fork, onDisk: kept, merged: keep, tag: merged.tag } }
+  run.levels[`${fork.level}${kept}`] = 'done'
+  if (keep !== 'both') run.levels[`${fork.level}${kept === 'a' ? 'b' : 'a'}`] = 'done'
+  await writeRecord($, root, record, recordRel, { whole: true, must: true })
 
   return { text: `Merged road ${keep === 'both' ? 'a (road b kept as a branch)' : kept} of ${fork.level} into ${fork.base}; the other road is tagged ${merged.tag}.`, ok: true }
 }
@@ -1144,7 +1121,8 @@ export const register: Register = on => {
             const routed = routeDecision(record, targetOf(root), current.world, current.level, at)
             const run = routed.run
             const level = routed.level
-            const had = run.decisions.find(one => one.level === level && one.id === current.id)
+            // A chat note of the card's name is another decision (it steps aside in addDecision): only a card's own entry counts here.
+            const had = run.decisions.find(one => one.level === level && one.id === current.id && one.via !== 'chat')
             if (!had || had.via === 'skipped') {
               addDecision(run, {
                 level,
@@ -1285,7 +1263,7 @@ export const register: Register = on => {
       `Answer to ${current.level}/${current.id}: "${answer}"${isOther ? " (the user's own words)" : isAuto ? ' (auto-pilot took the recommendation)' : ''}.`,
       notRecorded === ''
         ? 'Present the next card now, with no text before it.'
-        : `The answer was NOT recorded. ${notRecorded} Tell the user this in one short line and stop: present no further card until they say the file is mended.`,
+        : `The answer was NOT recorded. ${notRecorded} Tell the user this in one short line and stop: present no further card until they say to go on.`,
     ]
     if (downgraded.length > 0) {
       notes.push(
