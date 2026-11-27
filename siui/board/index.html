@@ -1199,7 +1199,7 @@
       const body = { kind, title, text, world: Number(f.dataset.world), level: f.dataset.level, size: Number(f.size.value) || 2 };
       const m = kind === 'pipe' ? /to\s+w(?:orld)?\s*(\d+)(?:\s+(\d+-\d+))?/i.exec(text) : null;
       if (m) body.to = { world: Number(m[1]), ...(m[2] ? { level: m[2] } : {}) };
-      if (await post('/event', body)) { f.title.value = ''; f.text.value = ''; }
+      if (await post('/event', body)) { dropDraft(f.title); dropDraft(f.text); f.title.value = ''; f.text.value = ''; }
     }));
   }
 
@@ -1990,6 +1990,32 @@
   }
 
   const openDecisions = new Set();
+  /** What was typed in the Step panel and not sent yet, by field: a drawing puts it back, a save takes it out. */
+  const drafts = new Map();
+  const draftKey = f => (f.closest('.notebox') ? `note:${f.dataset.level}/${f.dataset.id}` : f.form ? `mark:${f.form.dataset.world}/${f.form.dataset.level}:${f.name}` : '');
+  const dropDraft = f => { drafts.delete(draftKey(f)); };
+  function keepDrafts(el) {
+    el.querySelectorAll('.notebox textarea, form.addmark input[type=text]').forEach(f => {
+      const key = draftKey(f);
+      if (!key) return;
+      if (drafts.has(key)) f.value = drafts.get(key);
+      f.addEventListener('input', () => { if (f.value) drafts.set(key, f.value); else drafts.delete(key); });
+    });
+  }
+  /** What a fold of the Step panel is known by from one drawing to the next: the folds it sits in and its label, the counts left out. */
+  const foldKey = d => {
+    const parts = [];
+    for (let n = d; n && n.id !== 'panel'; n = n.parentElement) {
+      if (n.tagName !== 'DETAILS') continue;
+      const sum = n.querySelector(':scope > summary');
+      const label = sum ? [...sum.childNodes].filter(c => !(c.classList && (c.classList.contains('when') || c.classList.contains('cnt')))).map(c => c.textContent).join('') : '';
+      parts.unshift(n.dataset.key || label.replace(/\(\d+\)/g, '').replace(/\s+/g, ' ').trim().slice(0, 80));
+    }
+    return parts.join(' › ');
+  };
+  const panelFolds = el => [...el.querySelectorAll('details')].filter(d => !d.matches('.decision, .menu'));
+  /** The world and stage the Step panel shows: folds are kept only from one drawing of a stage to the next of the same. */
+  let panelShown = '';
   const latestSeen = new Map();
   /** The decisions whose graph is still to draw, by key; a graph is drawn once, when its block first opens. */
   const graphOf = new Map();
@@ -2035,6 +2061,8 @@
   function renderPanel(run) {
     const el = $('panel');
     graphOf.clear();
+    const shownBefore = panelShown;
+    panelShown = '';
     if (!run) { el.innerHTML = `<h2>${esc(Wc('step'))}</h2><div class="empty">No ${esc(w('world'))} yet.</div>`; return; }
     const view = overview(run).find(v => v.level === selected);
     if (!view) { el.innerHTML = `<h2>${esc(Wc('step'))}</h2><div class="empty">Click a ${esc(w('stage'))} on the map.</div>`; return; }
@@ -2093,7 +2121,21 @@
     html += `<details class="fold"${pops.some(ev => ev.status === 'open') ? ' open' : ''}><summary>On this stage (${pops.length})</summary>${marksBlock(pops, run.world, view.level)}</details>`;
     html += turnsBlock(turns, `Chat around this ${w('stage')}`);
     html += filesBlock(all, `Files touched in this ${w('stage')}`, false, run);
+    // The same stage drawn again keeps what the person did to it: the folds they opened or closed, the field they
+    // were typing in, and (through the drafts) what they typed.
+    const shownNow = run.id + '|' + selected;
+    const folds = new Map();
+    if (shownBefore === shownNow) panelFolds(el).forEach(d => folds.set(foldKey(d), d.open));
+    const typingIn = document.activeElement && el.contains(document.activeElement) && document.activeElement.matches('.notebox textarea, form.addmark input[type=text]') ? document.activeElement : null;
+    const caret = typingIn ? { key: draftKey(typingIn), from: typingIn.selectionStart, to: typingIn.selectionEnd } : null;
     el.innerHTML = html;
+    panelShown = shownNow;
+    panelFolds(el).forEach(d => { const key = foldKey(d); if (folds.has(key)) d.open = folds.get(key); });
+    keepDrafts(el);
+    if (caret && caret.key) {
+      const again = [...el.querySelectorAll('.notebox textarea, form.addmark input[type=text]')].find(f => draftKey(f) === caret.key);
+      if (again) { again.focus({ preventScroll: true }); try { again.setSelectionRange(caret.from, caret.to); } catch (e) { /* a field with no caret */ } }
+    }
     wireOpen(el);
     wireMarks(el);
     el.querySelectorAll('details.decision').forEach(d => {
@@ -2143,7 +2185,7 @@
       box.querySelector('details.menu').removeAttribute('open');
       if (!ta.value.trim()) { toast('Type the note first'); return; }
       const notify = b.hasAttribute('data-notify');
-      if (await post('/note', { level: ta.dataset.level, id: ta.dataset.id, note: ta.value, notify })) { ta.value = ''; toast(notify ? 'Saved and sent to the chat' : 'Note saved'); render(true); }
+      if (await post('/note', { level: ta.dataset.level, id: ta.dataset.id, note: ta.value, notify })) { dropDraft(ta); ta.value = ''; toast(notify ? 'Saved and sent to the chat' : 'Note saved'); render(true); }
     }));
     // A click anywhere else closes an open save menu.
     el.querySelectorAll('details.menu').forEach(m => m.addEventListener('toggle', () => {
@@ -2448,8 +2490,8 @@
   let pageError = '';
   function renderLive() {
     const waiting = !!(state && state.card && answered !== state.card.id);
-    const html = failures > 3 ? 'the board server is gone; reopen it with /siui board' : failures ? 'reconnecting…' : pageError ? `page error: ${esc(pageError)}` : waiting ? '<button class="jump" type="button"><span class="dot"></span>card waiting · go</button>' : 'live';
-    if (setHtml($('live'), html) && !failures && !pageError && waiting) $('live').querySelector('.jump').addEventListener('click', jumpToCard);
+    const html = failures > 3 ? 'the board server is gone; reopen it with /siui board' : failures ? 'reconnecting…' : pageError ? `page error: ${esc(pageError)}` : state && state.recordTrouble ? '<span title="The file is there but is not a record that can be read. The board shows the last copy it read; nothing is written until the file is mended or moved away.">the decisions file cannot be read · showing its last copy</span>' : waiting ? '<button class="jump" type="button"><span class="dot"></span>card waiting · go</button>' : 'live';
+    if (setHtml($('live'), html)) { const jump = $('live').querySelector('.jump'); if (jump) jump.addEventListener('click', jumpToCard); }
   }
 
   /** The controller's icon and name, the universe's own: drawn in the header's toggle, named on the panel and its handle. */
@@ -2518,7 +2560,7 @@
   }
 
   /** The auto-pilot's countdown and the "answer sent" watch: one timer each, cleared whenever the card is drawn again. */
-  let countdownTimer = 0, answerTimer = 0, lastAnswer = null;
+  let countdownTimer = 0, answerTimer = 0, lastAnswer = null, cardDrawn = '';
   /** Sends an answer (or a dismissal) for the card; on success the card panel says so and the maps follow. */
   async function sendAnswer(card, body) {
     if (!(await post('/answer', { id: card.id, ...body }))) return;
@@ -2534,6 +2576,9 @@
   function renderCard(card) {
     const el = $('card');
     clearInterval(countdownTimer); clearTimeout(answerTimer);
+    // Words typed as an own answer stay when the same card is drawn again (a resize, a switch).
+    const typed = $('otherText') && cardDrawn === (card && card.id) ? { text: $('otherText').value, focus: document.activeElement === $('otherText') } : null;
+    cardDrawn = card ? card.id : '';
     const inChat = !!(state && state.chatFirst);
     const backBtn = '<div class="tools"><span class="spacer"></span><button class="small" data-back title="Take the last answer back and see its card again; the same as /game back in the chat">↶ Back</button></div>';
     const wireBack = () => el.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', async () => {
@@ -2609,6 +2654,7 @@
     el.querySelectorAll('[data-showcard]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); showCardPlace(card); $('map').scrollIntoView({ block: 'start', behavior: 'smooth' }); }));
     el.querySelectorAll('[data-dismiss]').forEach(b => b.addEventListener('click', () => { if (!inChat) sendAnswer(card, { dismiss: true }); }));
     wireBack();
+    if (typed && typed.text) { $('otherText').value = typed.text; if (typed.focus) $('otherText').focus({ preventScroll: true }); }
     $('otherSend').addEventListener('click', () => send($('otherText').value.trim()));
     $('otherText').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); send(e.target.value.trim()); } });
   }
@@ -2661,34 +2707,46 @@
   /** The card this page has jumped to: the jump, the toast and the chime come once per card. */
   let seenCard = '';
   function render(force) {
-    noticeMarks();
-    // A card new to this page: its world and stage are selected first, so one drawing shows everything.
+    // Each step's failure is its own: it is noted, tried again at the next drawing, and what comes after it is
+    // still drawn. One entry of the record the page cannot draw must not take the waiting card away with it.
+    const failed = [];
+    const step = (name, draw) => { try { draw(); } catch (e) { delete drawnKeys[name]; failed.push(`${name}: ${(e && e.message) || String(e)}`); console.error(e); } };
     const card = state.card || null;
     const isNew = !!card && card.id !== seenCard && answered !== card.id;
-    if (isNew) { seenCard = card.id; placeCard(card); }
-    const run = pickRun(state && state.record);
-    if (run && !selected) {
-      const views = overview(run);
-      const kept = localStorage.getItem(levelKey(run.id)) || '';
-      selected = views.some(v => v.level === kept) ? kept : ((views.find(v => v.state === 'current') || views[views.length - 1] || {}).level || '');
-    }
     fontK = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--base')) || 17) / 17;
-    $('title').textContent = `Siui · ${state.project}`;
-    setTabTitle();
-    const runs = (state.record && state.record.runs) || [];
-    $('meta').textContent = run ? `${isSide(run) ? 'side quests' : `${w('world')} ${run.world} · ${packName(run)}`}${runs.length > 1 ? ` · ${runs.filter(r => !isSide(r)).length} ${ws('world')}` : ''}` : `no ${w('world')} yet`;
-    // Each section is drawn again only when what it is drawn from changed; `force` only lifts the typing guards.
-    const events = allEvents(), bld = building(), view = run ? overview(run).find(v => v.level === selected) : null;
     const common = [U.name, fontK, innerWidth($('map')), lessMotion()];
-    if (changed('roadmap', [common, runs, state.packs, events, selectedRun, waitingWorld(), bld])) renderRoadmap();
-    if (changed('map', [common, run, events, card, answered, bld, selected, state.status && state.status.state, state.sessionAlive, state.files, run ? chatTurns(run, '') : null])) renderMap(run);
-    if (changed('stage', [common, run, view ? view.level : '', events, card, answered, bld, state.config && state.config.extended])) renderStage(run, view);
+    // The waiting card first: it is drawn from the card alone, so the decision can be taken whatever else fails.
+    // Each section is drawn again only when what it is drawn from changed; `force` only lifts the typing guards.
+    if (changed('card', [common, card, answered, !!state.chatFirst])) step('card', () => renderCard(card));
+    step('marks', noticeMarks);
+    // A card new to this page: its world and stage are selected, so one drawing shows everything.
+    if (isNew) { seenCard = card.id; step('place', () => placeCard(card)); }
+    let run = null, runs = [], events = [], bld = null, view = null;
+    step('record', () => {
+      runs = (state.record && state.record.runs) || [];
+      run = pickRun(state && state.record);
+      if (run && !selected) {
+        const views = overview(run);
+        const kept = localStorage.getItem(levelKey(run.id)) || '';
+        selected = views.some(v => v.level === kept) ? kept : ((views.find(v => v.state === 'current') || views[views.length - 1] || {}).level || '');
+      }
+      events = allEvents(); bld = building(); view = run ? overview(run).find(v => v.level === selected) : null;
+    });
+    step('header', () => {
+      $('title').textContent = `Siui · ${state.project}`;
+      setTabTitle();
+      $('meta').textContent = run ? `${isSide(run) ? 'side quests' : `${w('world')} ${run.world} · ${packName(run)}`}${runs.length > 1 ? ` · ${runs.filter(r => !isSide(r)).length} ${ws('world')}` : ''}` : `no ${w('world')} yet`;
+    });
+    step('roadmap', () => { if (changed('roadmap', [common, runs, state.packs, events, selectedRun, waitingWorld(), bld])) renderRoadmap(); });
+    step('map', () => { if (changed('map', [common, run, events, card, answered, bld, selected, state.status && state.status.state, state.sessionAlive, state.files, run ? chatTurns(run, '') : null])) renderMap(run); });
+    step('stage', () => { if (changed('stage', [common, run, view ? view.level : '', events, card, answered, bld, state.config && state.config.extended])) renderStage(run, view); });
     const active = document.activeElement;
-    if (!(active && active.id === 'sendText') && changed('now', [common, run, selected, state.status, state.sessionAlive, card, answered, events, bld])) renderNow(run);
+    step('now', () => { if (!(active && active.id === 'sendText') && changed('now', [common, run, selected, state.status, state.sessionAlive, card, answered, events, bld])) renderNow(run); });
     const typing = active && (active.tagName === 'TEXTAREA' || (active.tagName === 'INPUT' && active.closest('form.addmark')));
-    if ((force || !typing) && changed('panel', [common, run, selected, events, state.files, run ? chatTurns(run, selected) : null])) renderPanel(run);
-    if (changed('card', [common, card, answered, !!state.chatFirst])) renderCard(card);
-    if (isNew) { toast(say('newCard', 'New card waiting')); jumpToCard(); chime(); }
+    step('panel', () => { if ((force || !typing) && changed('panel', [common, run, selected, events, state.files, run ? chatTurns(run, selected) : null])) renderPanel(run); });
+    if (isNew) step('notice', () => { toast(say('newCard', 'New card waiting')); jumpToCard(); chime(); });
+    // The caller hears of what failed (the bar shows it) once everything that could be drawn is.
+    if (failed.length) throw new Error(failed.join('; '));
   }
   /** What each section was drawn from last: true, and remembered, when the parts differ from the last drawing. */
   const drawnKeys = {};
@@ -2808,6 +2866,7 @@
     d = obj(d);
     d.root = str(d.root); d.project = str(d.project) || 'project';
     d.record = obj(d.record);
+    d.recordTrouble = d.recordTrouble === true;
     d.record.runs = list(d.record.runs).map(run);
     // A mark of a kind the page has no drawing for is left out: the kinds are its own six, by their own keys.
     d.record.events = list(d.record.events).map(mark).filter(e => e.id && Object.keys(KINDS).includes(e.kind));

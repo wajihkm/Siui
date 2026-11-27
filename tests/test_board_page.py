@@ -411,5 +411,119 @@ class HostilePage(unittest.TestCase):
         self.assertIn("<svg", board.exports["svg"])
 
 
+# What a small driver of a test's own leaves for it: the same hidden <pre> the walk uses.
+LEAVE = """
+  const leave = out => { const pre = document.createElement('pre'); pre.id = 'hostile-result'; pre.hidden = true; pre.textContent = JSON.stringify(out); document.body.appendChild(pre); };
+  const sleep = ms => new Promise(done => setTimeout(done, ms));
+"""
+
+# Looks at what was drawn when one section's drawing fails.
+LOOK_DRIVER = "(async () => {" + LEAVE + """
+  for (let i = 0; i < 60 && !document.querySelector('#card .option, #card .empty'); i += 1) await sleep(100);
+  await sleep(600);
+  leave({ options: document.querySelectorAll('#card .option').length, cardTitle: (document.querySelector('#card h3') || {}).textContent || '',
+          map: !!document.querySelector('#map svg'), stage: !!document.querySelector('#stage h2'), panel: document.querySelectorAll('#panel details.decision').length,
+          now: (document.querySelector('#nowpanel') || {}).textContent ? true : false, roadmap: !!document.querySelector('#roadmap svg'),
+          live: (document.getElementById('live') || {}).textContent || '' });
+})();"""
+
+# Types a note, opens a fold, then has the page draw the Step panel again, and looks at what is left of both.
+DRAFT_DRIVER = "(async () => {" + LEAVE + """
+  const out = { error: '' };
+  try {
+    for (let i = 0; i < 60 && !document.querySelector('#panel details.decision'); i += 1) await sleep(100);
+    await sleep(400);
+    const block = document.querySelector('#panel details.decision');
+    block.open = true;
+    await sleep(100);
+    const fold = [...document.querySelectorAll('#panel details.fold')].find(d => /^On this stage/.test(d.querySelector('summary').textContent));
+    out.foldWasOpen = fold.open;
+    fold.open = !fold.open;
+    const box = block.querySelector('.notebox textarea');
+    box.focus();
+    box.value = 'a note half written';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    box.setSelectionRange(6, 6);
+    const mark = document.querySelector('#panel form.addmark input[name=title]');
+    mark.value = 'a mark half named';
+    mark.dispatchEvent(new Event('input', { bubbles: true }));
+    // A change of the text size is one of the things every section is drawn again for.
+    document.documentElement.style.setProperty('--base', '19px');
+    window.dispatchEvent(new Event('resize'));
+    await sleep(700);
+    const again = document.querySelector('#panel details.decision');
+    const boxAgain = again && again.querySelector('.notebox textarea');
+    const foldAgain = [...document.querySelectorAll('#panel details.fold')].find(d => /^On this stage/.test(d.querySelector('summary').textContent));
+    out.redrawn = !document.contains(box) && !!boxAgain;
+    out.note = boxAgain ? boxAgain.value : null;
+    out.focused = !!boxAgain && document.activeElement === boxAgain;
+    out.caret = boxAgain ? boxAgain.selectionStart : null;
+    out.blockOpen = !!again && again.open;
+    out.foldOpen = foldAgain ? foldAgain.open : null;
+    out.mark = (document.querySelector('#panel form.addmark input[name=title]') || {}).value;
+    // Another stage: nothing typed for the first one shows up there.
+    const other = [...document.querySelectorAll('#panel [data-go]')][0];
+    if (other) { other.dispatchEvent(new MouseEvent('click', { bubbles: true })); await sleep(300); }
+    out.elsewhere = [...document.querySelectorAll('#panel .notebox textarea')].map(t => t.value).filter(Boolean);
+  } catch (e) { out.error = String((e && e.stack) || e).slice(0, 400); }
+  leave(out);
+})();"""
+
+
+@unittest.skipUnless(BROWSER, "no Chrome, Chromium or Edge found; set SIUI_TEST_BROWSER")
+class Redrawing(unittest.TestCase):
+    """What the page must keep through its own drawing: the waiting card when another section fails, and what the
+    person typed or opened in the Step panel when that panel is drawn again."""
+
+    def classic(self):
+        with open(os.path.join(hostile.BOARD, "universes", "classic.json"), encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def honest(self):
+        state = hostile.base_state()
+        state["config"]["theme"]["universe"] = "classic"
+        return state
+
+    def page_where(self, section, folder):
+        """The real page with one section's drawing made to fail."""
+        with open(PAGE, encoding="utf-8") as handle:
+            text = handle.read()
+        head = f"function {section}("
+        self.assertEqual(text.count(head), 1, section)
+        at = text.index("{", text.index(head))
+        path = os.path.join(folder, f"page-{section}.html")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text[:at + 1] + " throw new Error('planted failure');" + text[at + 1:])
+        return path
+
+    def test_one_section_that_fails_takes_nothing_else_with_it(self):
+        import tempfile
+        folder = tempfile.mkdtemp(prefix="siui-test-page-")
+        try:
+            for section, lost in (("renderRoadmap", "roadmap"), ("renderMap", "map"), ("renderPanel", "panel"), ("noticeMarks", None), ("pickRun", None)):
+                seen, _ = walk_page(BROWSER, self.honest(), self.classic(), page=self.page_where(section, folder), budget=20000, driver=LOOK_DRIVER)
+                self.assertEqual(seen["options"], 2, f"{section} failed and the waiting card went with it: {seen}")
+                self.assertEqual(seen["cardTitle"], "Probing many services")
+                self.assertIn("planted failure", seen["live"], f"{section} failed and the page did not say so")
+                if section != "pickRun":  # with no world picked there is none to draw, and the page says so in each section
+                    for name in ("roadmap", "map", "panel"):
+                        if name != lost:
+                            self.assertTrue(seen[name], f"{section} failed and {name} was not drawn: {seen}")
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    def test_a_note_half_written_and_an_open_fold_survive_a_drawing(self):
+        seen, _ = walk_page(BROWSER, self.honest(), self.classic(), budget=20000, driver=DRAFT_DRIVER)
+        self.assertEqual(seen["error"], "")
+        self.assertTrue(seen["redrawn"], f"the panel was not drawn again, so the test proves nothing: {seen}")
+        self.assertEqual(seen["note"], "a note half written")
+        self.assertTrue(seen["focused"], "the field being typed in lost the caret")
+        self.assertEqual(seen["caret"], 6)
+        self.assertTrue(seen["blockOpen"], "the decision that was open closed")
+        self.assertEqual(seen["foldOpen"], not seen["foldWasOpen"], "a fold went back to how it starts")
+        self.assertEqual(seen["mark"], "a mark half named")
+        self.assertEqual(seen["elsewhere"], [], "a draft showed up on another decision")
+
+
 if __name__ == "__main__":
     unittest.main()
