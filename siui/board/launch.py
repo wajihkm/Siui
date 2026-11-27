@@ -19,6 +19,13 @@ done here the right way on every platform, Windows included.
                                               and the list of changes stay as they are) or "commit" (a commit of
                                               the folder on the branch, as the end of a world makes); <mode> is
                                               "all" or "tracked", what the person chose for new files
+    launch.py record <lock> <record> <base> <mine>
+                                              writes what the plugin changed into the record's file: <base> holds the
+                                              record as the plugin read it, <mine> as it holds it now; what differs
+                                              is laid over the file as it is, under the lock the board's server
+                                              shares, so nothing the board wrote meanwhile is undone. Prints one line
+                                              of JSON: {"ok": true}, or the reason nothing was written. The two
+                                              files handed in are removed
     launch.py move <from> <to>                renames one file over another in one step
     launch.py remove <path>...                removes files; a missing one is fine
 
@@ -233,6 +240,36 @@ def save(root, run, chat, mode, how, title):
     return 0
 
 
+def record(lock, path, base_file, mine_file):
+    """Lays the plugin's change over the record's file with the code the server uses, under the lock the two share."""
+    sys.path.insert(0, HERE)  # the plugin's own folder: this program runs isolated, without it on the path
+    import recordfile
+    try:
+        try:
+            with open(base_file, encoding="utf-8") as handle:
+                base = json.load(handle)
+            with open(mine_file, encoding="utf-8") as handle:
+                mine = json.load(handle)
+            if not isinstance(base, dict) or not isinstance(mine, dict) or not isinstance(mine.get("runs"), list):
+                raise ValueError("not a record")
+        except (OSError, ValueError):
+            said = {"ok": False, "why": "input", "error": "the change handed in could not be read"}
+        else:
+            try:
+                recordfile.put(path, base, mine, lock)
+                said = {"ok": True}
+            except recordfile.Unreadable as error:
+                said = {"ok": False, "why": "unreadable", "error": str(error)}
+            except recordfile.Busy as error:
+                said = {"ok": False, "why": "busy", "error": str(error)}
+            except OSError as error:
+                said = {"ok": False, "why": "write", "error": error.strerror or str(error)}
+        print(json.dumps(said))
+        return 0
+    finally:
+        remove([base_file, mine_file])
+
+
 def move(source, target):
     try:
         os.replace(source, target)
@@ -265,6 +302,8 @@ def main():
         return open_board(args[1], args[2])
     if verb == "save" and len(args) == 7:
         return save(*args[1:])
+    if verb == "record" and len(args) == 5:
+        return record(*args[1:])
     if verb == "move" and len(args) == 3:
         return move(args[1], args[2])
     if verb == "remove":

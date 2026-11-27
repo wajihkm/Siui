@@ -1,9 +1,9 @@
 # <img src="siui/icon.svg" alt="" width="32"> Siui
 
 > **Status: beta.** Siui works day to day for its author. A review in November 2026 found
-> security and data-safety issues. The security findings are addressed and the board has
-> tests; the rest of the data-safety work is under way, and the plugin's own logic has no
-> tests yet. Until 1.3.0, use it on your own machine and with projects you trust.
+> security and data-safety issues. Both sets of findings are addressed and the board has
+> tests; the review's findings on behaviour are still open, and the plugin's own logic has
+> no tests yet. Until 1.3.0, use it on your own machine and with projects you trust.
 
 Siui is the Claude Code plugin marketplace `siui`: mods that are easier on the eyes.
 Siui (Super intelligent Ui) is its plugin: the assistant's questions drawn as decision

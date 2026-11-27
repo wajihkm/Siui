@@ -41,7 +41,14 @@ files, the chat around it and the cost.
   per stage, searchable. Long answers are kept up to a length limit, so this is the
   thread of the work, not a full transcript.
 - A decision you took in the chat, in plain words, is recorded too, next to the cards.
+  A note and a card of the same name on one stage are kept as two decisions.
 - A run resumes after a restart: the map says where you stopped and which card is next.
+- The chat and the board write the record under one lock, each only what it changed:
+  a card taken back, a mark done or a note written on the board while the chat was
+  writing stays. A record that cannot be read is never written over; the chat and the
+  board say so, and the answer you just gave still reaches the assistant.
+- On the board, a note half written and the folds you opened are still there after the
+  page draws again, and the waiting card is drawn first, whatever else fails to draw.
 
 **The history of the project in one place**
 

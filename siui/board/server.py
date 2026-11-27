@@ -25,6 +25,7 @@ Binds 127.0.0.1 only. Standard library only.
 
 import argparse
 import base64
+import contextlib
 import glob
 import hashlib
 import hmac
@@ -44,6 +45,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)  # the plugin's own folder: this program runs isolated, without it on the path
+import recordfile  # noqa: E402 - the record's lock and its one way of being written, shared with the launcher
+
 PORT_SPAN = 10  # the ports tried from --port up; an Origin on any of them is the page's own
 MAX_BODY = 1 << 20  # a POST body is at most 1 MB; an export may be 24 MB
 MAX_EXPORT_BODY = 24 << 20
@@ -221,22 +225,7 @@ def open_new(path):
     return os.fdopen(os.open(path, flags, 0o644), "w", encoding="utf-8")
 
 
-def write_json(path, data):
-    """Writes the file whole: a temp file of its own beside it, then one rename, so a reader never sees half of it."""
-    tmp = f"{path}.{os.getpid()}-{threading.get_ident()}-{time.time_ns()}.tmp"
-    done = False
-    try:
-        with open(tmp, "x", encoding="utf-8") as handle:
-            json.dump(data, handle, indent=2)
-            handle.write("\n")
-        os.replace(tmp, path)
-        done = True
-    finally:
-        if not done:
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
+write_json = recordfile.write_json  # whole, through one rename; the record's file and every other this server writes
 
 
 PACK_NAME = re.compile(r"^[a-z0-9-]{2,60}$")
@@ -351,8 +340,10 @@ class Board:
         self.started = time.time()
         self.ports = range(args.port, args.port + PORT_SPAN)
         self.lock = threading.Lock()  # held around every read-modify-write of the record and the configuration
+        self.record_lock = self.path("record.lock")  # the lock file the plugin's launcher, the record's other writer, shares
         self.last_record = None  # the text of the last record that parsed, for a poll that lands on a half-written file
         self.record_missing_since = None  # when the record file vanished, for the grace that covers a git reset
+        self.record_bad_since = None  # since when the record file is there and cannot be read
         self._git_identity = None  # the -c identity options, found once
         os.makedirs(self.run, exist_ok=True)
         self.key = start_key(self.path("key")) if serving else ""
@@ -543,7 +534,7 @@ class Board:
             world = int(body.get("toWorld"))
         except (TypeError, ValueError):
             return {"ok": False, "error": "a world is required"}
-        with self.lock:
+        with self.editing():
             record = self.read_record(fresh=True)
             if not isinstance(record, dict):
                 return {"ok": False, "error": "the record cannot be read now; nothing was changed"}
@@ -583,7 +574,7 @@ class Board:
         level, decision_id = str(body.get("level") or ""), str(body.get("id") or "")
         if not level or not decision_id:
             return {"ok": False, "error": "level and id are required"}
-        with self.lock:
+        with self.editing():
             record = self.read_record(fresh=True)
             if not isinstance(record, dict):
                 return {"ok": False, "error": "the record cannot be read now; nothing was changed"}
@@ -643,13 +634,17 @@ class Board:
             world = int(body.get("world"))
         except (TypeError, ValueError):
             return {"ok": False, "error": "a world is required"}
-        with self.lock:
+        with self.editing():
             record = self.read_record(fresh=True)
             if not isinstance(record, dict):
                 return {"ok": False, "error": "the record cannot be read now; nothing was changed"}
             closed = False
             for run in record.get("runs", []):
                 if run.get("world") == world and run.get("finishedAt") is None and run.get("pack") != "side" and world != 0:
+                    road = self.on_a_road(run)
+                    if road:
+                        return {"ok": False, "error": f"the project is on road {road} of a forked stage; merge the fork first (in the chat: /siui merge a, b or both), "
+                                                      "or check out your own branch, then abandon. Closed now, the work would stay on the road's branch."}
                     today = time.strftime("%Y-%m-%d", time.gmtime())
                     run["finishedAt"] = today
                     run["abandonedAt"] = today
@@ -660,6 +655,24 @@ class Board:
             return {"ok": False, "error": "no open world of that number"}
         self.prompt({"text": f"On the board I abandoned world {world}: it is closed as abandoned; its answers stay. Clear the status line and do not go on with its cards."})
         return {"ok": True}
+
+    def on_a_road(self, run):
+        """The road ("a" or "b") of a fork of this run, not merged yet, whose branch the project is on now; '' when
+        it is on none. Closing the world there would leave the work on a branch nothing merges."""
+        roads = run.get("roads")
+        forks = [one for one in roads.values() if isinstance(one, dict) and one.get("merged") is None] if isinstance(roads, dict) else []
+        if not forks or not self.has_git():
+            return ""
+        code, here, _ = self.git("rev-parse", "--abbrev-ref", "HEAD")
+        if code != 0 or not here:
+            return ""
+        for fork in forks:
+            level = fork.get("level")
+            if isinstance(level, str) and re.match(r"^\d+-\d+$", level):
+                for road in ("a", "b"):
+                    if here == f"fork/{level}-{road}":
+                        return road
+        return ""
 
     def hidden_packs(self):
         """The packs the configuration keeps off the roadmap: `hiddenPacks` in .claude/siui.json."""
@@ -740,6 +753,14 @@ class Board:
         real = os.path.realpath(path)
         return real == root or real.startswith(root + os.sep)
 
+    @contextlib.contextmanager
+    def editing(self):
+        """Around one read-modify-write of the record: this server's threads one at a time, and the plugin kept out
+        for as long (it writes through the launcher, under the same lock file). Without it a change made here
+        between the plugin's read and its write would be undone."""
+        with self.lock, recordfile.locked(self.record_lock):
+            yield
+
     def record_path(self):
         """The record's file. One that leads out of the project is not read or written: the board shows no record
         then, and what it would have written goes to a file of the run folder that nothing reads."""
@@ -776,16 +797,35 @@ class Board:
             with open(self.record_path(), encoding="utf-8") as handle:
                 text = handle.read()
             record = json.loads(text)
-        except (OSError, ValueError):
+        except (OSError, ValueError) as error:
+            # There and not readable (not merely gone): remembered, so the page can say so once it lasts.
+            if isinstance(error, FileNotFoundError):
+                self.record_bad_since = None
+            elif self.record_bad_since is None:
+                self.record_bad_since = time.monotonic()
             if fresh:
                 return None
             if self.record_gone():
                 return default
             return json.loads(self.last_record) if self.last_record is not None else default
         self.record_missing_since = None
-        if isinstance(record, dict):
+        # A record is an object with a list of runs: what the plugin and the launcher take for one, too. Anything
+        # else that parses (another file's JSON, a list) is shown as it is and never edited.
+        if isinstance(record, dict) and isinstance(record.get("runs"), list):
             self.last_record = text
+            self.record_bad_since = None
+        else:
+            if self.record_bad_since is None:
+                self.record_bad_since = time.monotonic()
+            if fresh:
+                return None
         return record
+
+    def record_trouble(self):
+        """Whether the record's file has been there and unreadable for longer than a write takes: broken, not in
+        the middle of being written. The board then shows the last copy it read and changes nothing; so does the
+        plugin, and the page says why."""
+        return self.record_bad_since is not None and time.monotonic() - self.record_bad_since >= self.RECORD_GRACE
 
     def touch_alive(self):
         """Marks the page alive for wait.py: the mark's mtime is enough, so it is touched at most once a second."""
@@ -818,6 +858,9 @@ class Board:
         # A record that vanished moves the stamp once more when its grace runs out, so the page fetches the empty board.
         if not os.path.exists(self.record_path()):
             parts.append("gone" if self.record_gone() else "grace")
+        # So does one that stays unreadable, when its grace runs out: the page fetches the state that says so.
+        if self.record_bad_since is not None:
+            parts.append("unreadable" if self.record_trouble() else "unreadable-grace")
         status = read_json(self.path("status.json"), None)
         return {"v": hashlib.sha1(":".join(parts).encode("utf-8")).hexdigest()[:16],
                 "status": status if isinstance(status, dict) else None, "alive": self.session_alive()}
@@ -869,6 +912,7 @@ class Board:
             # The project's name in the header: `name` in the configuration, else the folder's.
             "project": name.strip() if isinstance(name, str) and name.strip() else (os.path.basename(self.root.rstrip("/\\")) or self.root),
             "record": record,
+            "recordTrouble": self.record_trouble(),
             "status": status if isinstance(status, dict) else None,
             "auto": bool((read_json(self.path("auto.json"), {}) or {}).get("on")),
             "chatFirst": bool((read_json(self.path("chat-first.json"), {}) or {}).get("on")),
@@ -899,7 +943,7 @@ class Board:
         decision_id = str(body.get("id") or "").strip()
         if not level or not decision_id:
             return {"ok": False, "error": "level and id are required"}
-        with self.lock:
+        with self.editing():
             record = self.read_record(fresh=True)
             if not isinstance(record, dict):
                 return {"ok": False, "error": "the record cannot be read now; nothing was changed"}
@@ -925,7 +969,7 @@ class Board:
         if not note:
             return {"ok": False, "error": "the note is empty"}
         title = None
-        with self.lock:
+        with self.editing():
             record = self.read_record(fresh=True)
             if not isinstance(record, dict):
                 return {"ok": False, "error": "the record cannot be read now; nothing was changed"}
@@ -954,7 +998,7 @@ class Board:
 
     def event(self, body):
         """Adds something to the map, or marks it done: the page's form and its Done buttons."""
-        with self.lock:
+        with self.editing():
             record = self.read_record(fresh=True)
             if not isinstance(record, dict):
                 return {"ok": False, "error": "the record cannot be read now; nothing was changed"}
@@ -1365,18 +1409,20 @@ class Board:
             if error:
                 return {"ok": False, "error": error}
             _, branch, _ = self.git("rev-parse", "--abbrev-ref", "HEAD")
-            record = self.read_record(fresh=True)
-            if not isinstance(record, dict):
-                return {"ok": False, "error": "the record cannot be read now; nothing was changed"}
-            made = self.put_event(record, {"kind": "checkpoint", "title": title, "world": body.get("world"),
-                                           "level": body.get("level"), "text": body.get("text") or ""})
-            if not made.get("ok"):
-                return made
-            for one in record.get("events", []):
-                if one.get("id") == made["id"]:
-                    one["commit"] = sha
-                    one["branch"] = branch or "HEAD"
-            write_json(self.record_path(), record)
+            # git's work is done: the record is held from the plugin only for the change itself.
+            with recordfile.locked(self.record_lock):
+                record = self.read_record(fresh=True)
+                if not isinstance(record, dict):
+                    return {"ok": False, "error": "the record cannot be read now; nothing was changed"}
+                made = self.put_event(record, {"kind": "checkpoint", "title": title, "world": body.get("world"),
+                                               "level": body.get("level"), "text": body.get("text") or ""})
+                if not made.get("ok"):
+                    return made
+                for one in record.get("events", []):
+                    if one.get("id") == made["id"]:
+                        one["commit"] = sha
+                        one["branch"] = branch or "HEAD"
+                write_json(self.record_path(), record)
         return {"ok": True, "id": made["id"], "commit": sha, "leftOut": left_out[:6]}
 
     def revert(self, body):
@@ -1404,14 +1450,9 @@ class Board:
             busy = self.git_busy()
             if busy:
                 return {"ok": False, "error": f"git is in the middle of {busy}; finish it first"}
-            # The chat log and its archives are this machine's: read now, written back after.
-            chat_kept = {}
-            for one in self.chat_files():
-                try:
-                    with open(one, encoding="utf-8") as handle:
-                        chat_kept[one] = handle.read()
-                except (OSError, ValueError):
-                    pass
+            # The chat log and its archives are this machine's, and the record is the present's: a return leaves them
+            # as they are, whatever the save point held.
+            chat_kept = [one for one in self.chat_files() if os.path.lexists(one)]
             code, top, _ = self.git("rev-parse", "--show-toplevel")
             top = top if code == 0 and top else self.root
             # A save point that took no new file (the person chose tracked files only) knows nothing of the folder's
@@ -1498,8 +1539,10 @@ class Board:
                     except OSError:
                         break
                     parent = os.path.dirname(parent)
-            # The save point's files are written over what is there, through a scratch index.
-            written = [one for one in held if one not in sparse]
+            # The save point's files are written over what is there, through a scratch index. Not the record nor the
+            # chat log: they are never the save point's for a moment, so the plugin, which may be writing them now,
+            # never reads an old one and nothing it writes meanwhile is lost.
+            written = [one for one in held if one not in sparse and os.path.realpath(os.path.join(top, one)) not in own]
             index = self.scratch_index(target["commit"])
             try:
                 code, out, err = self.git("checkout-index", "-f", "-z", "--stdin", index=index, cwd=top, given="\0".join(written) + "\0") if written else (0, "", "")
@@ -1518,23 +1561,21 @@ class Board:
             except (TypeError, ValueError):
                 world = target["world"]
             level = str(body.get("level") or "").strip() or target["level"]
-            record.setdefault("events", []).append({
-                "id": f"pipe-return-{stamp.replace('T', '-')}", "kind": "pipe", "title": f"Returned to {target['title']}",
-                "text": (f"The branch did not move. What was there is kept as {kept}." if kept
-                         else "The branch did not move. Nothing in the folder had changed, so there was nothing to keep.")[:240],
-                "world": world, "level": level, "at": now,
-                "status": "done", "doneAt": now, "to": {"world": target["world"], "level": target["level"]},
-            })
-            # The record and the chat log are the present's, whatever the save point held: they are put back.
-            write_json(self.record_path(), record)
-            for one, text in chat_kept.items():
-                if not self.inside(one):
-                    continue
-                try:
-                    with open(one, "w", encoding="utf-8") as handle:
-                        handle.write(text)
-                except OSError:
-                    pass
+            # The return goes on the map: into the record as it is now, read again, since git's work took a while
+            # and the plugin may have written an answer meanwhile.
+            with recordfile.locked(self.record_lock):
+                record = self.read_record(fresh=True)
+                if isinstance(record, dict):
+                    if not isinstance(record.get("events"), list):
+                        record["events"] = []
+                    record["events"].append({
+                        "id": f"pipe-return-{stamp.replace('T', '-')}", "kind": "pipe", "title": f"Returned to {target['title']}",
+                        "text": (f"The branch did not move. What was there is kept as {kept}." if kept
+                                 else "The branch did not move. Nothing in the folder had changed, so there was nothing to keep.")[:240],
+                        "world": world, "level": level, "at": now,
+                        "status": "done", "doneAt": now, "to": {"world": target["world"], "level": target["level"]},
+                    })
+                    write_json(self.record_path(), record)
         # The chat is told what happened in fixed words: the entry's name holds the save point's title, the record's text.
         how = ("what was there before is kept as a git stash entry" if kept.startswith("the git stash entry")
                else "what was there before is kept as a save point" if kept
@@ -1545,7 +1586,7 @@ class Board:
     def back(self, body):
         """Takes the last card answer of the open world back and asks the chat for its card again. Never an applied
         world, never the side quests; a chat note or a skipped card is left where it is."""
-        with self.lock:
+        with self.editing():
             record = self.read_record(fresh=True)
             if not isinstance(record, dict):
                 return {"ok": False, "error": "the record cannot be read now; nothing was changed"}
@@ -1816,6 +1857,8 @@ def make_handler(board):
                 return
             try:
                 self.send_json(action(body))
+            except recordfile.Busy:
+                self.send_json({"ok": False, "error": "another program is writing the decisions file; nothing was changed. Try again."})
             except Exception as error:  # noqa: BLE001 - one route's failure is one answer, never a dead connection
                 self.send_json({"ok": False, "error": f"{type(error).__name__}: {error}"}, 500)
 
@@ -1823,9 +1866,9 @@ def make_handler(board):
 
 
 def code_stamp():
-    """The change mark of this program's own file; 0 when it cannot be read."""
+    """The change mark of this program's own files; 0 when one cannot be read."""
     try:
-        return os.stat(os.path.abspath(__file__)).st_mtime_ns
+        return max(os.stat(os.path.abspath(__file__)).st_mtime_ns, os.stat(os.path.abspath(recordfile.__file__)).st_mtime_ns)
     except OSError:
         return 0
 

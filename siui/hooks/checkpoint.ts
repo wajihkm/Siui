@@ -291,15 +291,34 @@ export async function forkRoads($: EngineInterface, root: string, level: string,
   return { level, at: new Date().toISOString(), base, checkpoint: saved.commit, branches, onDisk: 'a' }
 }
 
-/** Switches to the other road: what is on disk is committed on the current road first. */
-export async function switchRoad($: EngineInterface, root: string, fork: RunFork, road: 'a' | 'b', mode: SaveMode): Promise<{ error: string } | { ok: true }> {
+/**
+ * The road the project stands on, as git says: the record's `onDisk` is what
+ * the plugin last did, and the person may have checked out something else
+ * since. On neither road, nothing may be committed in the fork's name: the
+ * commit would land on whatever branch is there, their own `main` included.
+ */
+export async function roadOnDisk($: EngineInterface, root: string, fork: RunFork): Promise<'a' | 'b' | { error: string }> {
   if (!isSoundFork(fork)) return { error: UNSOUND }
-  const kept = await commitFolder($, root, `Road ${fork.onDisk} of ${fork.level}: before switching`, mode)
+  const here = await currentBranch($, root)
+  if (here === fork.branches.a) return 'a'
+  if (here === fork.branches.b) return 'b'
+  // The branch is named only when it is a plain name: what git says is the repository's text.
+  const where = here === 'HEAD' ? 'no branch (a detached commit)' : isBranchName(here) && here.length <= 60 ? `the branch ${here}` : 'another branch'
+
+  return { error: `the project is on ${where}, not on a road of the fork at ${fork.level}; check out ${fork.branches[fork.onDisk]} first` }
+}
+
+/** Switches to the other road: what is on disk is committed first, on the road the project stands on. */
+export async function switchRoad($: EngineInterface, root: string, fork: RunFork, road: 'a' | 'b', mode: SaveMode): Promise<{ error: string } | { ok: true; wasThere: boolean }> {
+  const here = await roadOnDisk($, root, fork)
+  if (typeof here !== 'string') return here
+  if (here === road) return { ok: true, wasThere: true }
+  const kept = await commitFolder($, root, `Road ${here} of ${fork.level}: before switching`, mode)
   if ('error' in kept) return kept
   const switched = await git($, root, ['switch', '-q', fork.branches[road]])
   if (switched.exitCode !== 0) return { error: switched.stderr.split('\n')[0] || `could not switch to road ${road}` }
 
-  return { ok: true }
+  return { ok: true, wasThere: false }
 }
 
 /** The tag that keeps a road not taken, dated so a second fork of the stage never overwrites an earlier one's. */
@@ -319,8 +338,9 @@ export async function mergeRoads(
   keep: 'a' | 'b' | 'both',
   mode: SaveMode,
 ): Promise<{ tag: string; merged: 'a' | 'b' | 'both' } | { error: string }> {
-  if (!isSoundFork(fork)) return { error: UNSOUND }
-  const before = await commitFolder($, root, `Road ${fork.onDisk} of ${fork.level}: before the merge`, mode)
+  const here = await roadOnDisk($, root, fork)
+  if (typeof here !== 'string') return here
+  const before = await commitFolder($, root, `Road ${here} of ${fork.level}: before the merge`, mode)
   if ('error' in before) return before
   const kept: 'a' | 'b' = keep === 'b' ? 'b' : 'a'
   const other: 'a' | 'b' = kept === 'a' ? 'b' : 'a'
@@ -329,7 +349,7 @@ export async function mergeRoads(
   const merged = await git($, root, ['merge', '--no-ff', '-q', '-m', `Merged road ${kept} of ${fork.level}`, fork.branches[kept]])
   if (merged.exitCode !== 0) {
     await git($, root, ['merge', '--abort'])
-    await git($, root, ['switch', '-q', fork.branches[fork.onDisk]])
+    await git($, root, ['switch', '-q', fork.branches[here]])
     return { error: merged.stderr.split('\n')[0] || merged.stdout.split('\n')[0] || 'the merge failed' }
   }
   const tag = roadTag(fork.level, other, new Date().toISOString())
