@@ -6,6 +6,8 @@ on:
   push:
   pull_request:
 
+# The actions below are the majors that run on Node.js 24 themselves (checkout and setup-node from v5 on,
+# setup-python from v6 on): GitHub's runners no longer run actions made for Node.js 20 as they were made.
 permissions:
   contents: read
 
@@ -24,8 +26,8 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python: ['3.10', '3.13']
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
       # The server, the launcher, the wait and the record's file on real folders and real git repositories; the
@@ -38,10 +40,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
       - name: Claude Code
         run: npm install --global @anthropic-ai/claude-code
       - name: Its version
