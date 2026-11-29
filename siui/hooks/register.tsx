@@ -619,6 +619,32 @@ async function runCommand($: EngineInterface, e: { args: string }) {
 
   return { text: `Usage: /siui ${USAGE} (also /game). Packs: the plugin's scaffold, or the project's .claude/skills/decision-cards/packs.` }
 }
+/** A card that failed is taken down everywhere it was put up, so none is left waiting for an answer nobody reads. */
+async function cardFailed($: EngineInterface) {
+  await update($, card, () => null)
+  try {
+    const paths = await boardPaths($, await $.session.root())
+    await publishCard($, paths, null)
+    await writeStatus($, paths, 'idle')
+  } catch {
+    // the board is a mirror
+  }
+  $.ui.status(undefined)
+
+  return {
+    result: JSON.stringify({ dismissed: true, error: 'the card failed' }),
+    context: ['The card could not be shown. End the turn with one short line.'],
+  }
+}
+
+/** A command that failed says why in its own line (a record that cannot be read, most often), instead of leaving the failure to the engine's words. */
+async function commandOrWhy($: EngineInterface, e: { args: string }) {
+  try {
+    return await runCommand($, e)
+  } catch (error) {
+    return { text: `siui: ${recordTrouble(error) || (error instanceof Error && error.message !== '' ? error.message : 'the command failed')}` }
+  }
+}
 // The project's configuration, read at the session's start and on `/siui on`; module-level so the
 // command handler, a top-level function, can read it (a hot reload resets it; session.start re-reads).
 let config: GameConfig = defaultConfig()
@@ -838,8 +864,14 @@ export const register: Register = on => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
+  // Each of the plugin's own tools answers for its own failure, inside its hook. The engine asks only the plugin's
+  // outermost hook of an event when one beneath it throws (the status hook above, which can only pass the call
+  // on), so a `.catch` on a tool's own registration is never reached: without the try here a tool that failed
+  // would be a call nobody answered.
+
   // A decision the user took in the chat, recorded by the model.
   on('tool.call', { tool: TOOL_NOTE }, async ($, e) => {
+    try {
     const input = e as unknown as Record<string, unknown>
     const title = cut(input.title, 60)
     const answer = cut(input.decision, 240)
@@ -902,6 +934,9 @@ export const register: Register = on => {
       result: JSON.stringify({ recorded: true, level, id: decision.id, ...(markKind ? { onTheMap: markKind } : {}) }),
       context: ['Recorded as a chat decision. Go on; no text about the record is needed.'],
     }
+    } catch (error) {
+      return { result: JSON.stringify({ recorded: false, error: recordTrouble(error) || 'the note failed' }) }
+    }
   }).catch(($, e, next) =>
     next.called ? next(e) : { result: JSON.stringify({ recorded: false, error: recordTrouble(next.error) || 'the note failed' }) },
   )
@@ -909,6 +944,7 @@ export const register: Register = on => {
   // Something that popped up while building, dropped on the map or marked done.
   // Forks, road switches and merges, asked by the board or decided on a card.
   on('tool.call', { tool: TOOL_FORK }, async ($, e) => {
+    try {
     const input = e as unknown as Record<string, unknown>
     const root = await $.session.root()
     const where = await read($, progress)
@@ -933,9 +969,13 @@ export const register: Register = on => {
     }
 
     return { deny: 'fork: action must be fork, road or merge' }
+    } catch (error) {
+      return { result: JSON.stringify({ ok: false, error: recordTrouble(error) || 'the fork tool failed' }) }
+    }
   }).catch(($, e, next) => (next.called ? next(e) : { result: JSON.stringify({ ok: false, error: recordTrouble(next.error) || 'the fork tool failed' }) }))
 
   on('tool.call', { tool: TOOL_EVENT }, async ($, e) => {
+    try {
     const input = e as unknown as Record<string, unknown>
     const kind = kindOf(input.kind)
     const title = cut(input.title, 60)
@@ -1005,6 +1045,9 @@ export const register: Register = on => {
       result: JSON.stringify({ recorded: true, id: event.id, world: event.world, level: event.level, status }),
       context: ['Dropped on the map. Go on; no text about it is needed.'],
     }
+    } catch (error) {
+      return { result: JSON.stringify({ recorded: false, error: recordTrouble(error) || 'the event failed' }) }
+    }
   }).catch(($, e, next) =>
     next.called ? next(e) : { result: JSON.stringify({ recorded: false, error: recordTrouble(next.error) || 'the event failed' }) },
   )
@@ -1038,6 +1081,7 @@ export const register: Register = on => {
   })
 
   on('tool.call', { tool: TOOL_CARD }, async ($, e) => {
+    try {
     const root = await $.session.root()
     // The configuration is read afresh on every card: the board may have switched the universe meanwhile.
     config = await readConfig($, root)
@@ -1283,25 +1327,13 @@ export const register: Register = on => {
       }),
       context: [notes.join(' ')],
     }
-  }).catch(async ($, e, next) => {
-    await update($, card, () => null)
-    try {
-      const paths = await boardPaths($, await $.session.root())
-      await publishCard($, paths, null)
-      await writeStatus($, paths, 'idle')
     } catch {
-      // the board is a mirror
+      return cardFailed($)
     }
-    $.ui.status(undefined)
-    if (next.called) return next(e)
-
-    return {
-      result: JSON.stringify({ dismissed: true, error: 'the card failed' }),
-      context: ['The card could not be shown. End the turn with one short line.'],
-    }
-  })
+  }).catch(async ($, e, next) => (next.called ? next(e) : cardFailed($)))
 
   on('tool.call', { tool: TOOL_DONE }, async ($, e) => {
+    try {
     const root = await $.session.root()
     let record = await readRecord($, root, config.record)
     const run = openRun(record)
@@ -1367,14 +1399,17 @@ export const register: Register = on => {
       result: JSON.stringify({ lines: summaryLines(run2, today(), config.record), file: config.record }),
       context: ['Append the lines where the pack says, or nowhere when it says nothing. Write no other file.'],
     }
+    } catch (error) {
+      return { result: JSON.stringify({ lines: [], file: config.record, error: recordTrouble(error) || 'done failed' }) }
+    }
   }).catch(($, e, next) =>
     next.called ? next(e) : { result: JSON.stringify({ lines: [], file: config.record, error: recordTrouble(next.error) || 'done failed' }) },
   )
 
   // One handler, two names: /siui and /game do the same.
-  on('command.run', { command: 'siui' }, async ($, e) => runCommand($, e)).catch(($, e, next) => (next.called ? next(e) : { text: `siui: ${next.error.message ?? next.error.kind}` }))
-  on('command.run', { command: 'siui-board' }, async ($, e) => runCommand($, { args: `board ${e.args}` })).catch(($, e, next) => (next.called ? next(e) : { text: `siui: ${next.error.message ?? next.error.kind}` }))
-  on('command.run', { command: 'game' }, async ($, e) => runCommand($, e)).catch(($, e, next) => (next.called ? next(e) : { text: `siui: ${next.error.message ?? next.error.kind}` }))
+  on('command.run', { command: 'siui' }, async ($, e) => commandOrWhy($, e)).catch(($, e, next) => (next.called ? next(e) : { text: `siui: ${next.error.message ?? next.error.kind}` }))
+  on('command.run', { command: 'siui-board' }, async ($, e) => commandOrWhy($, { args: `board ${e.args}` })).catch(($, e, next) => (next.called ? next(e) : { text: `siui: ${next.error.message ?? next.error.kind}` }))
+  on('command.run', { command: 'game' }, async ($, e) => commandOrWhy($, e)).catch(($, e, next) => (next.called ? next(e) : { text: `siui: ${next.error.message ?? next.error.kind}` }))
 
   on('ui.render', { component: 'AskUserQuestion' }, async ($, e, next) => {
     const current = await read($, card)

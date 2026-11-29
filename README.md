@@ -1,9 +1,9 @@
 # <img src="siui/icon.svg" alt="" width="32"> Siui
 
 > **Status: beta.** Siui works day to day for its author. A review in November 2026 found
-> security and data-safety issues. Both sets of findings are addressed and the board has
-> tests; the review's findings on behaviour are still open, and the plugin's own logic has
-> no tests yet. Until 1.3.0, use it on your own machine and with projects you trust.
+> security and data-safety issues. Both sets of findings are addressed, the board has
+> tests and the plugin's own logic its first ones; the review's findings on behaviour are
+> still open. Until 1.3.0, use it on your own machine and with projects you trust.
 
 Siui is the Claude Code plugin marketplace `siui`: mods that are easier on the eyes.
 Siui (Super intelligent Ui) is its plugin: the assistant's questions drawn as decision
@@ -89,6 +89,13 @@ plugin's `scaffold` or your own.
 | The skill | [skills/decision-cards/SKILL.md](skills/decision-cards/SKILL.md) |
 | The pack format | [skills/decision-cards/packs/README.md](skills/decision-cards/packs/README.md) |
 | The bundled pack | [siui/packs/scaffold.md](siui/packs/scaffold.md) |
+
+## Tests
+
+| What | How |
+|---|---|
+| The board's server, its page and the record's file | `python3 -I -m unittest discover -s tests` (the page tests need Chrome, Chromium or Edge) |
+| The plugin's hooks, run against the engine | `claude plugin test siui` |
 
 ## License
 
