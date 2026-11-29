@@ -5,13 +5,13 @@
 // folder and waits in board/wait.py, a host command whose time costs the hook
 // nothing. Prompts typed on the page come back through an inbox the plugin
 // drains on a timer. Runtime files live in the user's cache folder,
-// ~/.cache/siui/<project slug>, owned by them alone; never in the
+// ~/.cache/siui/<project slug>-<mark of its path>, owned by them alone; never in the
 // project.
 
 import type { EngineInterface } from 'claude-code'
 
 import type { GameCard } from '../types'
-import { homeOf, isWindows, join, launch, python, trimEnd } from './paths'
+import { homeOf, isWindows, join, launch, normalise, python, trimEnd } from './paths'
 
 const DEFAULT_PORT = 5131
 const RUN_FOLDER = 'siui'
@@ -23,6 +23,8 @@ const WAIT_SECONDS = '590'
 
 export type BoardPaths = {
   run: string
+  /** The run folder as it was named before its name carried a mark of the path: an answer given once may still be there. */
+  legacy: string
   card: string
   alive: string
   heartbeat: string
@@ -44,18 +46,23 @@ export type BoardPaths = {
 export type ChatStatus = 'idle' | 'working' | 'waiting' | 'ended'
 
 /**
- * The runtime files of a project's board: under `$HOME/.cache/siui/<slug>`,
- * on Windows under `%LOCALAPPDATA%\siui\<slug>`, or under /tmp when no home
+ * The runtime files of a project's board: under `$HOME/.cache/siui/<slug>-<mark>`,
+ * on Windows under `%LOCALAPPDATA%\siui\<slug>-<mark>`, or under /tmp when no home
  * is known. The board's server is given the same folder.
  */
 export async function boardPaths($: EngineInterface, root: string): Promise<BoardPaths> {
   const slug = root.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(-80) || 'project'
   const home = (await homeOf($)) ?? ''
   const local = (await isWindows($)) ? trimEnd((await $.env.get('LOCALAPPDATA')) ?? '') : ''
-  const run = local ? join(local, RUN_FOLDER, slug) : home ? join(home, '.cache', RUN_FOLDER, slug) : `/tmp/${RUN_FOLDER}/${slug}`
+  const base = local ? join(local, RUN_FOLDER) : home ? join(home, '.cache', RUN_FOLDER) : `/tmp/${RUN_FOLDER}`
+  // The readable part alone is not the project's own: every letter outside A-Z and the digits is a dash in it, so
+  // two folders named in Arabic or Cyrillic read the same, as do `a/b-c` and `a-b/c`, and a long path keeps only
+  // its end. A mark of the whole path follows it, and each project has cards, answers and a key of its own.
+  const run = `${base}/${slug.slice(-60)}-${markOf(normalise(root))}`
 
   return {
     run,
+    legacy: `${base}/${slug}`,
     card: `${run}/card.json`,
     alive: `${run}/alive`,
     heartbeat: `${run}/heartbeat`,
@@ -67,6 +74,40 @@ export async function boardPaths($: EngineInterface, root: string): Promise<Boar
     chatFirst: `${run}/chat-first.json`,
     key: `${run}/key`,
     saveMode: `${run}/save-points.json`,
+  }
+}
+
+/** A short mark of a text, the same at every start: ten hex digits of a 53-bit hash (cyrb53). Not a secret. */
+export function markOf(text: string): string {
+  let h1 = 0xdeadbeef
+  let h2 = 0x41c6ce57
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i)
+    h1 = Math.imul(h1 ^ code, 2654435761)
+    h2 = Math.imul(h2 ^ code, 1597334677)
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+
+  return `${(h2 >>> 0).toString(16).padStart(8, '0')}${(h1 >>> 0).toString(16).padStart(8, '0')}`.slice(0, 10)
+}
+
+/**
+ * Brings over what the person answered once in the run folder's old place
+ * (how save points treat new files), so a new name for the folder asks them
+ * nothing again. Only when the new place has no answer yet.
+ */
+export async function carryOver($: EngineInterface, paths: BoardPaths): Promise<void> {
+  try {
+    if (paths.legacy === paths.run || (await $.fs.exists(paths.saveMode))) return
+    const old = `${paths.legacy}/save-points.json`
+    if (!(await $.fs.exists(old))) return
+    const mode = (JSON.parse(await $.fs.read(old)) as { mode?: unknown }).mode
+    if ((mode === 'all' || mode === 'tracked') && (await launch($, ['folder', paths.run])).exitCode === 0) {
+      await $.fs.write(paths.saveMode, `${JSON.stringify({ mode, at: Date.now() })}\n`)
+    }
+  } catch {
+    // nothing to bring over: the question is asked again
   }
 }
 
@@ -217,6 +258,7 @@ export async function ensureServer(
 
     return undefined
   }
+  await carryOver($, paths)
   await $.fs.write(paths.heartbeat, String(Date.now()))
   // A stop file left by `board off` would end the server we are about to reuse or start.
   if (await $.fs.exists(paths.stop)) await launch($, ['remove', paths.stop])
@@ -312,15 +354,101 @@ export async function openBrowser($: EngineInterface, paths: BoardPaths, port: n
   }
 }
 
-/** Publishes the live card for the page, or clears it. */
-export async function publishCard($: EngineInterface, paths: BoardPaths, card: GameCard | null): Promise<void> {
-  await $.fs.write(paths.card, `${JSON.stringify(card ?? {})}\n`)
+/** This session's id, which a card on the board carries as its owner; '' where the engine gives none. */
+async function sessionId($: EngineInterface): Promise<string> {
+  try {
+    return await $.session.id()
+  } catch {
+    return ''
+  }
+}
+
+/** Who put up the card the board shows now: a session's id, or '' when there is no card or it names nobody. */
+async function cardOwner($: EngineInterface, paths: BoardPaths): Promise<string> {
+  try {
+    if (!(await $.fs.exists(paths.card))) return ''
+    const shown = JSON.parse(await $.fs.read(paths.card)) as { id?: unknown; owner?: unknown }
+
+    return typeof shown.id === 'string' && shown.id !== '' && typeof shown.owner === 'string' ? shown.owner : ''
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * Whether the board shows the card of another session of this project that is
+ * still at work: the card names an owner that is not this session, and that
+ * owner's own beat is fresh. The board shows one card at a time, so this
+ * session then leaves it alone: it neither clears that card nor puts its own
+ * over it. A card left by a session that is gone (no beat of its own) is
+ * nobody's.
+ */
+export async function isAnothersCard($: EngineInterface, paths: BoardPaths): Promise<boolean> {
+  const owner = await cardOwner($, paths)
+  if (owner === '' || owner === (await sessionId($))) return false
+  try {
+    const { mtimeMs } = await $.fs.stat(beatFile(paths, owner))
+
+    return (await $.clock.now()) - mtimeMs < 90_000
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The file a session renews while it is at work with the board, one per
+ * session: the shared heartbeat says that somebody is there (the server lives
+ * by it), this one says who. The launcher clears those gone stale.
+ */
+function beatFile(paths: BoardPaths, session: string): string {
+  return `${paths.run}/session-${session.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80) || 'unnamed'}`
+}
+
+/** Renews the heartbeat the server lives by, and this session's own beat. */
+export async function beat($: EngineInterface, paths: BoardPaths): Promise<void> {
+  try {
+    const now = String(Date.now())
+    await $.fs.write(paths.heartbeat, now)
+    const mine = await sessionId($)
+    if (mine !== '') await $.fs.write(beatFile(paths, mine), now)
+  } catch {
+    // no run folder yet: the board is not on
+  }
+}
+
+/**
+ * Publishes the live card for the page, under this session's name, or clears
+ * it. Clearing takes down this session's own card only: another session's,
+ * put up meanwhile, stays (`evenAnothers` is for the session's start, which
+ * clears a leftover once it knows nobody alive owns it).
+ */
+export async function publishCard($: EngineInterface, paths: BoardPaths, card: GameCard | null, evenAnothers = false): Promise<void> {
+  const mine = await sessionId($)
+  if (card === null && !evenAnothers) {
+    const owner = await cardOwner($, paths)
+    if (owner !== '' && owner !== mine) return
+  }
+  await $.fs.write(paths.card, `${JSON.stringify(card ? { ...card, owner: mine } : {})}\n`)
+}
+
+/**
+ * Empties the answer inbox before a card is put up: an answer left there for
+ * an earlier showing of a card (sent late, or after the chat took the card)
+ * would be taken for this showing's, since the two share the card's id.
+ */
+export async function clearInbox($: EngineInterface, paths: BoardPaths): Promise<void> {
+  try {
+    if (await $.fs.exists(`${paths.run}/inbox-answer.json`)) await $.fs.write(`${paths.run}/inbox-answer.json`, '')
+  } catch {
+    // no inbox to empty
+  }
 }
 
 /**
  * Waits for the page's answer to `card`: a host command polls the inbox, so
  * the hook's budget does not run. Resolves the answer, or undefined when the
- * page went away (the card then goes to the chat dialog).
+ * page went away or the person switched cards to the chat (the card then
+ * goes to the chat dialog).
  */
 export async function waitOnBoard($: EngineInterface, paths: BoardPaths, cardId: string): Promise<string | undefined> {
   const script = join($.plugin.root, 'board', 'wait.py')

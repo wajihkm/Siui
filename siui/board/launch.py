@@ -56,10 +56,24 @@ def folder(run):
         os.makedirs(run, mode=0o700, exist_ok=True)
         if not IS_WINDOWS:
             os.chmod(run, 0o700)
-            return 0 if os.stat(run).st_uid == os.getuid() else 1
+            if os.stat(run).st_uid != os.getuid():
+                return 1
+        sweep(run)
         return 0
     except OSError:
         return 1
+
+
+def sweep(run):
+    """Clears the beats of sessions long gone (one small file each, `session-<id>`), so they do not pile up."""
+    try:
+        for name in os.listdir(run):
+            if name.startswith("session-"):
+                path = os.path.join(run, name)
+                if time.time() - os.path.getmtime(path) > 86400:
+                    os.remove(path)
+    except OSError:
+        pass
 
 
 def start(argv):

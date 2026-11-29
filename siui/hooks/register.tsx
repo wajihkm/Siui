@@ -16,7 +16,11 @@ import {
   boardPaths,
   countdownOnBoard,
   BOARD_DISMISSED,
+  beat,
+  carryOver,
+  clearInbox,
   drainPrompts,
+  isAnothersCard,
   isChatFirst,
   ensureServer,
   isAutoOn,
@@ -37,7 +41,7 @@ import { MARKS, kindOf } from './marks'
 import { defaultConfig, readConfig } from './config'
 import { setWords } from './words'
 import { homeOf, launch } from './paths'
-import { claimPending, resetCost, setCostTarget, settleCost } from './cost'
+import { claimPending, clearCostTarget, resetCost, setCostTarget, settleCost } from './cost'
 import type { GameConfig } from './config'
 import { CARD_DESCRIPTION, CARD_SCHEMA, cut, headerOf, isLevel, normaliseCard, statusLine } from './input'
 import { mapSvg } from './map'
@@ -109,6 +113,7 @@ function opensWorld(record: GameRecord, current: GameCard): boolean {
  */
 async function saveModeFor($: EngineInterface, root: string): Promise<SaveMode | undefined> {
   const paths = await boardPaths($, root)
+  await carryOver($, paths)
   try {
     const kept = (JSON.parse(await $.fs.read(paths.saveMode)) as { mode?: unknown }).mode
     if (kept === 'all' || kept === 'tracked') return kept
@@ -337,6 +342,8 @@ async function switchOff($: EngineInterface, root: string): Promise<void> {
   await $.store.set(storeKey(root), false)
   await update($, isOn, () => false)
   setMode(false)
+  // What the session spends with the mode off is no decision's.
+  clearCostTarget()
   if (waiting) {
     offRequested = true
     try {
@@ -378,8 +385,11 @@ async function switchOn($: EngineInterface, root: string): Promise<void> {
 
 function startBoardTimers($: EngineInterface, paths: BoardPaths): void {
   if (stopBoardTimers) return
-  const beat = $.clock.every(30_000, () => {
-    void $.fs.write(paths.heartbeat, String(Date.now()))
+  // At once, then every thirty seconds: the server lives by the shared heartbeat, and this session's own beat says
+  // whose card is on the board while another session of the project is at work.
+  void beat($, paths)
+  const beating = $.clock.every(30_000, () => {
+    void beat($, paths)
   })
   const drain = $.clock.every(2_000, () => {
     // The board's Off button leaves a mark in the run folder: a slash command typed while a card waits is
@@ -402,7 +412,7 @@ function startBoardTimers($: EngineInterface, paths: BoardPaths): void {
   })
   stopBoardTimers = () => {
     // The timers are handles with a cancel, not functions.
-    beat.cancel()
+    beating.cancel()
     drain.cancel()
     stopBoardTimers = undefined
   }
@@ -610,6 +620,7 @@ async function runCommand($: EngineInterface, e: { args: string }) {
     run.finishedAt = today()
     run.abandonedAt = today()
     await writeRecord($, root, record, config.record)
+    clearCostTarget()
     await update($, history, () => [])
     await update($, progress, () => null)
     $.ui.status(undefined)
@@ -702,13 +713,16 @@ export const register: Register = on => {
     // AskUserQuestion through the guard: no card is up when a start runs.
     await update($, card, () => null)
     const paths = await boardPaths($, root)
-    // The board's leftovers of an interrupted session go too: a ghost card, a stale answer, auto-pilot on.
-    await publishCard($, paths, null)
-    try {
-      if (await $.fs.exists(`${paths.run}/inbox-answer.json`)) await $.fs.write(`${paths.run}/inbox-answer.json`, '')
-      if (await isAutoOn($, paths)) await setAuto($, paths, false)
-    } catch {
-      // the board is a mirror; a stale file costs nothing
+    // The board's leftovers of an interrupted session go too: a ghost card, a stale answer, auto-pilot on. Not
+    // while another session of this project is at work with its card on the board: those are its own.
+    if (!(await isAnothersCard($, paths))) {
+      await publishCard($, paths, null, true)
+      await clearInbox($, paths)
+      try {
+        if (await isAutoOn($, paths)) await setAuto($, paths, false)
+      } catch {
+        // the board is a mirror; a stale file costs nothing
+      }
     }
     if ((await $.store.get(`board:${root}`)) === true) startBoardTimers($, paths)
     await writeStatus($, paths, 'idle')
@@ -844,7 +858,7 @@ export const register: Register = on => {
       try {
         if (isPlaying) {
           const costs = await readRecord($, root, config.record)
-          if (await settleCost($, costs)) await writeRecord($, root, costs, config.record)
+          if (await settleCost($, costs, true)) await writeRecord($, root, costs, config.record)
         }
       } catch {
         // the cost is a mirror of the session's ledger; a missed reading is caught up at the next
@@ -1101,6 +1115,11 @@ export const register: Register = on => {
 
     const labels = current.options.map(option => option.label)
     const paths = await boardPaths($, root)
+    // The board shows one card at a time. While another session of this project has its card there, this one is
+    // asked in the chat. Else the answer inbox is emptied first: what an earlier showing of a card left there
+    // (an answer sent late, or after the chat took the card) would be taken for this showing's.
+    const isBoardTaken = await isAnothersCard($, paths)
+    if (!isBoardTaken) await clearInbox($, paths)
     let answer: string | undefined
     let isAuto = false
 
@@ -1109,7 +1128,7 @@ export const register: Register = on => {
     // comes first. A boss, an info card, a marked bug or problem, or no advice hands back.
     const mayAuto =
       current.kind === 'decision' && current.recommended !== undefined && current.mark !== 'bug' && current.mark !== 'problem'
-    if (mayAuto && (await isAutoOn($, paths)) && !(await isChatFirst($, paths))) {
+    if (mayAuto && !isBoardTaken && (await isAutoOn($, paths)) && !(await isChatFirst($, paths))) {
       const seconds = 8
       await publishCard($, paths, { ...current, autoUntil: Date.now() + seconds * 1000 } as GameCard)
       await writeStatus($, paths, 'waiting', `${current.title} · auto in ${seconds}s`)
@@ -1123,21 +1142,22 @@ export const register: Register = on => {
       }
     }
 
-    if (answer === undefined) {
+    if (answer === undefined && !isBoardTaken) {
       await publishCard($, paths, current)
       await writeStatus($, paths, 'waiting', current.title)
     }
 
     // The board answers while its page is open; the chat dialog otherwise.
-    if (answer === undefined && !(await isChatFirst($, paths)) && (await isBoardLive($, paths))) {
+    if (answer === undefined && !isBoardTaken && !(await isChatFirst($, paths)) && (await isBoardLive($, paths))) {
       $.ui.status(`${statusLine(current)} · on the board`)
       $.ui.toast('The card is waiting on the board')
       answer = await waitOnBoard($, paths, current.id)
       if (answer === undefined) {
-        // The page went away: the chat dialog takes the card, and the published card is cleared so a
-        // page opened again does not answer into an inbox nobody reads.
+        // The chat dialog takes the card. When the page went away the published card is cleared, so a page
+        // opened again does not answer into an inbox nobody reads; when the person switched cards to the
+        // chat on the page, the card stays there as a mirror, as every card does under that switch.
         $.ui.status(statusLine(current))
-        await publishCard($, paths, null)
+        if (!(await isChatFirst($, paths))) await publishCard($, paths, null)
       }
     }
 
@@ -1220,10 +1240,25 @@ export const register: Register = on => {
       }
     }
 
+    // Words typed in place of a choice that end in a question mark are a question, not an answer. Nothing is
+    // recorded: the assistant replies on the card and shows it again.
+    if (!labels.includes(answer) && /[?？؟]\s*$/.test(answer)) {
+      await update($, card, () => null)
+      await publishCard($, paths, null)
+      await writeStatus($, paths, 'working', 'thinking')
+
+      return {
+        result: JSON.stringify({ id: current.id, level: current.level, question: answer }),
+        context: ['The user asked a question in place of an answer. Nothing was recorded. Reply to it in the `note` field of the same card, in 40 words at most, and present that card again with no text before it.'],
+      }
+    }
+
     await update($, card, () => null)
     await publishCard($, paths, null)
     await writeStatus($, paths, 'working', 'thinking')
     const isOther = !labels.includes(answer)
+    // "Stop" ends the turn: on an info card it is the option the plugin adds, and on any card it is what it says.
+    const isStop = answer.trim().toLowerCase() === 'stop'
     const decision: GameDecision = {
       level: current.level,
       id: current.id,
@@ -1276,6 +1311,8 @@ export const register: Register = on => {
       const ownCost = hadCost + claimPending()
       if (ownCost > 0) decision.cost = Math.round(ownCost * 10000) / 10000
       addDecision(run, decision, routed.levelTitle ?? current.levelTitle, routed.levelTitle ? undefined : current.count)
+      // A card answered after the review: what was reviewed has changed, so the review comes again before the world closes.
+      if (run.boss !== undefined && run.finishedAt === null) delete run.boss
       setCostTarget(run.id, decision.level, decision.id)
       await writeRecord($, root, record, config.record)
       await update($, history, list => [...list.filter(one => !(one.level === decision.level && one.id === decision.id)), decision].slice(-200))
@@ -1294,6 +1331,9 @@ export const register: Register = on => {
       if (run) {
         if (run.levels[current.level] === undefined) run.levels[current.level] = 'open'
         if (current.levelTitle) run.levelTitles = { ...(run.levelTitles ?? {}), [current.level]: current.levelTitle }
+        // The review was answered: `done` asks for that before it closes the world. Stop is no answer to it.
+        if (isStop) delete run.boss
+        else run.boss = { level: current.level, answer, at: decision.at }
         await writeRecord($, root, record, config.record)
       }
     }
@@ -1306,7 +1346,9 @@ export const register: Register = on => {
     const notes = [
       `Answer to ${current.level}/${current.id}: "${answer}"${isOther ? " (the user's own words)" : isAuto ? ' (auto-pilot took the recommendation)' : ''}.`,
       notRecorded === ''
-        ? 'Present the next card now, with no text before it.'
+        ? isStop
+          ? 'The user chose Stop: present no further card, and end the turn with one short line.'
+          : 'Present the next card now, with no text before it.'
         : `The answer was NOT recorded. ${notRecorded} Tell the user this in one short line and stop: present no further card until they say to go on.`,
     ]
     if (downgraded.length > 0) {
@@ -1338,12 +1380,12 @@ export const register: Register = on => {
     let record = await readRecord($, root, config.record)
     const run = openRun(record)
     if (!run) return { result: JSON.stringify({ lines: [], file: config.record, error: 'no open run' }) }
-    // No castle answered on the last level: not refused, but asked first, politely, with one card.
+    // The review was not answered, or a card was answered after it: not refused, but asked first, politely, with one card.
     if ((e as unknown as { confirm?: unknown }).confirm !== true && !hasCastle(run)) {
       return {
         result: JSON.stringify({ closed: false, askFirst: true, file: config.record }),
         context: [
-          `World ${run.world} has no castle: no boss card was answered on its last level. Ask the user politely with one card`,
+          `World ${run.world} has no castle: no boss card was answered, or a card was answered after it. Ask the user politely with one card`,
           'whether to close the world without a castle (options "Close anyway" and "The castle first"). On "Close anyway",',
           'call done again with confirm: true; otherwise present the boss card.',
         ],

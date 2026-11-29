@@ -52,6 +52,17 @@ export function setCostTarget(run: string, level: string, id: string): void {
   target = { run, level, id }
 }
 
+/**
+ * No decision takes what is spent from here: game mode went off, or its world
+ * was closed. The next reading starts a fresh baseline, so what the session
+ * spends meanwhile is nobody's.
+ */
+export function clearCostTarget(): void {
+  target = undefined
+  pending = 0
+  lastUsd = undefined
+}
+
 /** What was spent with no decision current, handed over once: the new decision's own. */
 export function claimPending(): number {
   const had = pending
@@ -62,15 +73,23 @@ export function claimPending(): number {
 
 /**
  * Adds what was spent since the last reading to the current decision in
- * `record`; true when the record changed and wants writing.
+ * `record`; true when the record changed and wants writing. A decision of a
+ * world that has ended (applied, abandoned, from the chat or the board) takes
+ * no more: the work after it is not its own. What nobody takes waits for the
+ * next decision of the same turn, whose card it prepared; `atTurnEnd`, a turn
+ * that ended without one, it is dropped, so hours of other work never land on
+ * the first card of the next world.
  */
-export async function settleCost($: EngineInterface, record: GameRecord): Promise<boolean> {
+export async function settleCost($: EngineInterface, record: GameRecord, atTurnEnd = false): Promise<boolean> {
   const total = pending + (await spentSince($))
   if (total <= 0) return false
   const run = target ? record.runs.find(one => one.id === target?.run) : undefined
-  const decision = run?.decisions.find(one => one.level === target?.level && one.id === target?.id)
+  // The side world never ends: its decisions take what follows them, like any open world's.
+  const isOver = run !== undefined && run.finishedAt !== null
+  const decision = isOver ? undefined : run?.decisions.find(one => one.level === target?.level && one.id === target?.id)
   if (!decision) {
-    pending = total
+    if (isOver) target = undefined
+    pending = atTurnEnd ? 0 : total
 
     return false
   }

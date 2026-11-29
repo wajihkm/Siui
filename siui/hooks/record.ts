@@ -43,6 +43,12 @@ export type GameRun = {
   decisions: GameDecision[]
   /** The stages forked, by level: two roads each, a and b, one on disk until the castle merges. */
   roads?: Record<string, RunFork>
+  /**
+   * The answer to the world's review card, the boss: `done` closes the world
+   * only after one, so a world half answered is not closed by a call made too
+   * soon. A card answered after it takes it away: the review comes again.
+   */
+  boss?: { level: string; answer: string; at: string }
 }
 
 /** The fork still open on a run, if any: not merged yet. */
@@ -650,12 +656,13 @@ export function overviewOf(run: GameRun): LevelView[] {
   return views
 }
 
-/** Whether the run ends in a castle: its last level is the boss (boss cards themselves are not recorded). */
+/**
+ * Whether the run's review was answered: its boss card got an answer, and no
+ * card was answered since. A plan that ends in a boss level says only that a
+ * review is due, not that it happened.
+ */
 export function hasCastle(run: GameRun): boolean {
-  const views = overviewOf(run)
-  const last = views[views.length - 1]
-
-  return last !== undefined && last.isBoss
+  return run.boss !== undefined && typeof run.boss.answer === 'string' && run.boss.answer !== ''
 }
 
 /** One summary line per level, the form a changelog takes. */
