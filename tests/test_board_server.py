@@ -457,10 +457,10 @@ class BoardServer(unittest.TestCase):
         board = Running()
         try:
             self.assertEqual(board.call("POST", "/note", {"level": "1-1", "id": "name", "note": "my own words", "notify": True})[1]["ok"], True)
-            self.assertEqual(board.prompts()[-1], "On the board, my note on 1-1/name: my own words")
+            self.assertEqual(board.prompts()[-1], "On the board I wrote a note on 1-1/name. It is saved on that decision already: do not record it again as a decision of its own. The note: my own words")
             odd = "odd id; " + PLANTED
             self.assertEqual(board.call("POST", "/note", {"level": "1-1", "id": odd, "note": "second", "notify": True})[1]["ok"], True)
-            self.assertEqual(board.prompts()[-1], "On the board, my note on a decision in the record: second")
+            self.assertEqual(board.prompts()[-1], "On the board I wrote a note on a decision in the record. It is saved on that decision already: do not record it again as a decision of its own. The note: second")
             self.assertEqual(board.call("POST", "/back", {})[1]["ok"], True)
             self.assertEqual(board.prompts()[-1], "Present the card 1-1/last again, with no text before it.")
             self.assertEqual(board.call("POST", "/back", {})[1]["ok"], True)

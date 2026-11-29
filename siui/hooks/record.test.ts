@@ -8,9 +8,12 @@
 import { expect, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
+import { markOf } from './board'
+
 const ROOT = '/proj'
 const RECORD = `${ROOT}/.claude/decisions.json`
-const RUN = '/home/t/.cache/siui/proj'
+// The run folder: the path's readable part, then a mark of the whole path.
+const RUN = `/home/t/.cache/siui/proj-${markOf(ROOT)}`
 const ABSENT = '{"ok": false, "why": "unreadable", "error": "it is not valid JSON"}\n'
 
 type Ran = { exitCode: number; stdout: string }

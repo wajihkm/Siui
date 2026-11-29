@@ -385,8 +385,8 @@
   dialog#info .pickone { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
   dialog#info .pickone:hover { border-color: var(--accent); }
   dialog#info .pickone.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); font-weight: 600; }
-  .toast { position: fixed; left: 50%; transform: translateX(-50%); z-index: 9; max-width: min(520px, 90vw); bottom: calc(var(--bar-h) + 16px); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: var(--radius-s); font-size: 14px; opacity: 0; transition: opacity .2s; }
-  .toast.show { opacity: 1; }
+  .toast { position: fixed; left: 50%; transform: translateX(-50%); z-index: 9; max-width: min(520px, 90vw); bottom: calc(var(--bar-h) + 16px); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: var(--radius-s); font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; pointer-events: auto; }
   .toast code { font: 13px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: color-mix(in srgb, var(--bg) 18%, transparent); padding: 1px 5px; border-radius: 5px; }
   .toast b { font-weight: 650; }
   .marks .mark code, .list code, .noteitem code { font: 12px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: color-mix(in srgb, var(--text) 8%, transparent); padding: 0 4px; border-radius: 4px; }
@@ -549,11 +549,15 @@
     return true;
   }
 
+  const LONG_LINE = 4000;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   /** The chat's markdown, the part of it the chat uses: paragraphs, headings, bullet and numbered lists, fenced and inline
    *  code, bold, italics, links to http(s). The text is escaped first; nothing else becomes HTML. */
   /** One line of markdown as HTML: inline code, bold, italics, links to http(s); escaped first. */
   function mdInline(raw) {
+    // A line this long is data (a minified file, a key), not prose: its marks would be searched for at a cost that
+    // grows with the square of its length, and it has none worth showing.
+    if (String(raw ?? '').length > LONG_LINE) return esc(raw);
     const codes = [];
     let t = esc(raw).replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
     t = t.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
@@ -564,6 +568,7 @@
   }
   /** The same line as plain words, for tooltips and drawings that take no HTML: the markers dropped, a link its text. */
   function mdPlain(raw) {
+    if (String(raw ?? '').length > LONG_LINE) return String(raw);
     return String(raw ?? '').replace(/`([^`\n]+)`/g, '$1').replace(/\*\*([^*\n]+)\*\*/g, '$1')
       .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s).,;:!?]|$)/g, '$1$2').replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1');
   }
@@ -574,7 +579,7 @@
     const flushPara = () => { if (para.length) { out.push(`<p>${para.map(inline).join('<br>')}</p>`); para = []; } };
     const flushList = () => { if (list) { out.push(`<${list.tag}>${list.items.map(i => `<li>${inline(i)}</li>`).join('')}</${list.tag}>`); list = null; } };
     const cells = row => row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
-    const isSeparator = row => /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(row || '');
+    const isSeparator = row => (row || '').length <= 600 && /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(row || '');
     const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
     for (let i = 0; i < lines.length; i += 1) {
       const raw = lines[i];
@@ -827,7 +832,9 @@
       if (d.via === 'chat' || d.via === 'skipped' || d.queued) return;
       if (!best || Date.parse(d.at) > Date.parse(best.d.at)) best = { d, run: r };
     }));
-    if (!best || Date.now() - Date.parse(best.d.at) > 6 * 3600 * 1000) return null;
+    // The latest answer is what the chat builds, until a turn that did work ended after it (`built`): the turns
+    // after that one are other work, not this decision being built again.
+    if (!best || best.d.built || Date.now() - Date.parse(best.d.at) > 6 * 3600 * 1000) return null;
     return { world: best.run.world, level: best.d.level, key: best.d.level + '/' + best.d.id, title: best.d.title };
   }
   /** The world whose card is waiting on the board, or null. */
@@ -1981,13 +1988,27 @@
     let html = `<details class="fold"><summary>${esc(label)} (${turns.length})</summary>`;
     turns.forEach(t => {
       const head = t.user ? fit(t.user, 110) : fit(t.assistant, 110);
-      html += `<details class="turn"><summary>${esc(head)}<span class="when">${esc(when(t.at))}</span></summary>`;
-      if (t.user) html += `<div class="who">You</div><div class="you">${esc(t.user)}</div>`;
-      if (t.assistant) html += `<div class="who">Assistant</div><div class="ai md">${md(t.assistant)}</div>`;
-      html += '</details>';
+      // The turn's text is drawn when the turn is opened (drawTurn): hundreds of answers, each parsed as markdown
+      // at every drawing of the panel, are what made a long project's board slow.
+      const key = `${t.at}|${t.level}|${(t.user || '').length}|${(t.assistant || '').length}`;
+      turnsShown.set(key, t);
+      html += `<details class="turn" data-turn="${esc(key)}"><summary>${esc(head)}<span class="when">${esc(when(t.at))}</span></summary></details>`;
     });
     return html + '</details>';
   }
+  /** The chat turns the page lists, by a key each: what a turn holds is drawn the first time it is opened. */
+  const turnsShown = new Map();
+  function drawTurn(d) {
+    const t = turnsShown.get(d.dataset.turn);
+    if (!t || d.querySelector(':scope > .who')) return;
+    let html = '';
+    if (t.user) html += `<div class="who">You</div><div class="you">${esc(t.user)}</div>`;
+    if (t.assistant) html += `<div class="who">Assistant</div><div class="ai md">${md(t.assistant)}</div>`;
+    d.insertAdjacentHTML('beforeend', html);
+    wireOpen(d);
+  }
+  // A fold says when it opens, by hand or by a program, but not to its parents: heard on the way down.
+  document.addEventListener('toggle', e => { const d = e.target; if (d && d.matches && d.matches('details.turn[data-turn]') && d.open) drawTurn(d); }, true);
 
   const openDecisions = new Set();
   /** What was typed in the Step panel and not sent yet, by field: a drawing puts it back, a save takes it out. */
@@ -2390,11 +2411,15 @@
 
   /** What was built last: when the chat goes idle after working on a card, a notice with View, and a chip in the bar. */
   let lastBuilding = null, ready = null;
+  /** The decisions announced as ready: each is said once, however many turns follow it. */
+  const readySaid = new Set();
   function trackReady(data) {
     const b = building();
     if (b) { lastBuilding = b; if (!$('readyWrap').hidden) $('readyWrap').hidden = true; return; }
+    if (lastBuilding && readySaid.has(lastBuilding.key)) lastBuilding = null;
     if (lastBuilding && !(data.card && answered !== data.card.id) && data.sessionAlive) {
       ready = { ...lastBuilding, at: Date.now() };
+      readySaid.add(lastBuilding.key);
       lastBuilding = null;
       toast(say('ready', 'Ready: ') + ready.title, { label: 'View', onClick: viewReady });
       $('readyBtn').querySelector('.t').textContent = ready.title || 'Built';
@@ -2402,17 +2427,36 @@
       $('readyWrap').hidden = false;
     }
   }
-  /** The chat turns that followed a decision: the first after its time and up to two more, as its output. */
+  /**
+   * The chat turns that followed a decision, as its output: the turn it was answered in (the first that ended after
+   * it) and up to two more that ended before the next decision was answered.
+   *
+   * A turn carries the stage reached at its end, not the stage of each answer in it, so it cannot be matched to a
+   * decision by its stage; time is what tells. The turn a decision was answered in ends within hours of the answer.
+   * One that ended later is other work: the decision's own turn was never logged (the mode was off), or it left the
+   * log, which the server says (`chatCut`: older turns exist than the ones it sent). Then nothing is shown, and
+   * `gone` says which of the two it is.
+   */
   function outputOf(d) {
-    const turns = ((state && state.chat) || []).filter(t => Date.parse(t.at) >= Date.parse(d.at) - 1000).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-    return turns.slice(0, 3);
+    const at = Date.parse(d.at), time = t => Date.parse(t.at);
+    const log = [...((state && state.chat) || [])].sort((a, b) => time(a) - time(b));
+    const after = log.filter(t => time(t) >= at - 1000);
+    const first = after[0];
+    if (!first) return { turns: [], gone: false };
+    if (time(first) - at > 6 * 3600 * 1000) return { turns: [], gone: !!state.chatCut && first === log[0] };
+    const answered = [];
+    ((state.record && state.record.runs) || []).forEach(r => (r.decisions || []).forEach(x => { const t = Date.parse(x.at); if (t > time(first)) answered.push(t); }));
+    const next = answered.length ? Math.min(...answered) : Infinity;
+    return { turns: [first, ...after.slice(1).filter(t => time(t) < next)].slice(0, 3), gone: false };
   }
-  function showOutput(title, turns) {
+  function showOutput(title, found) {
+    const turns = Array.isArray(found) ? found : found.turns;
     const d = $('output');
     d.querySelector('.title').textContent = `Output · ${title}`;
     d.querySelector('.user').textContent = turns.length && turns[0].user ? turns[0].user : '';
     const texts = turns.map(t => t.assistant).filter(Boolean);
-    d.querySelector('.assistant').innerHTML = texts.length ? texts.map(md).join('<hr>') : '<p>No chat output logged for this yet.</p>';
+    d.querySelector('.assistant').innerHTML = texts.length ? texts.map(md).join('<hr>')
+      : found.gone ? '<p>The chat\'s output for this decision is no longer in the log, which keeps the latest turns only.</p>' : '<p>No chat output logged for this yet.</p>';
     d.showModal();
   }
   function viewReady() {
@@ -2501,9 +2545,11 @@
   }
   /** The bar's live span: the server out of reach, a page error, the waiting card's jump, or "live"; written only when it changes. */
   let pageError = '';
+  /** What the server said when it answered a poll with an error; '' when it did not answer at all. */
+  let serverSaid = '';
   function renderLive() {
     const waiting = !!(state && state.card && answered !== state.card.id);
-    const html = failures > 3 ? 'the board server is gone; reopen it with /siui board' : failures ? 'reconnecting…' : pageError ? `page error: ${esc(pageError)}` : state && state.recordTrouble ? '<span title="The file is there but is not a record that can be read. The board shows what it last read of it, or nothing; nothing is written to it until the file is mended or moved away.">the decisions file cannot be read · nothing is written to it</span>' : waiting ? '<button class="jump" type="button"><span class="dot"></span>card waiting · go</button>' : 'live';
+    const html = failures > 3 ? (serverSaid ? `the board's server is there but answers with an error: ${esc(serverSaid)}` : 'the board server is gone; reopen it with /siui board') : failures ? 'reconnecting…' : pageError ? `page error: ${esc(pageError)}` : state && state.recordTrouble ? '<span title="The file is there but is not a record that can be read. The board shows what it last read of it, or nothing; nothing is written to it until the file is mended or moved away.">the decisions file cannot be read · nothing is written to it</span>' : waiting ? '<button class="jump" type="button"><span class="dot"></span>card waiting · go</button>' : 'live';
     if (setHtml($('live'), html)) { const jump = $('live').querySelector('.jump'); if (jump) jump.addEventListener('click', jumpToCard); }
   }
 
@@ -2558,6 +2604,15 @@
     $('card').scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
 
+  /** Whether an element is on the screen and on top: nothing covers its middle, and no dialog is open over the page. */
+  function canBeSeen(el) {
+    if (el.disabled || document.querySelector('dialog[open]')) return false;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height || r.bottom <= 0 || r.top >= window.innerHeight || r.right <= 0 || r.left >= window.innerWidth) return false;
+    const x = Math.min(Math.max(r.left + r.width / 2, 0), window.innerWidth - 1), y = Math.min(Math.max(r.top + r.height / 2, 0), window.innerHeight - 1);
+    const top = document.elementFromPoint(x, y);
+    return !!top && (top === el || el.contains(top));
+  }
   /** The tab's title: the project after the name, a dot in front while a card waits, so a tab in the background tells. */
   function setTabTitle() {
     const waiting = document.body.classList.contains('card-waiting');
@@ -2568,7 +2623,6 @@
     document.body.classList.toggle('card-waiting', isWaiting);
     setTabTitle();
     $('nowtoggle').querySelector('.word').textContent = isWaiting ? say('turn', 'Your turn') : '';
-    document.title = isWaiting ? '● Card waiting · Siui' : 'Siui';
     renderLive();
   }
 
@@ -2592,7 +2646,9 @@
     // Words typed as an own answer stay when the same card is drawn again (a resize, a switch).
     const typed = $('otherText') && cardDrawn === (card && card.id) ? { text: $('otherText').value, focus: document.activeElement === $('otherText') } : null;
     cardDrawn = card ? card.id : '';
-    const inChat = !!(state && state.chatFirst);
+    // The chat's dialog holds the card: under the switch "cards in the chat", or because the dialog took it (the page
+    // was away, or the switch was pressed while it waited). The board shows it then and takes no answer for it.
+    const inChat = !!(state && state.chatFirst) || !!(card && card.inChat);
     const backBtn = '<div class="tools"><span class="spacer"></span><button class="small" data-back title="Take the last answer back and see its card again; the same as /game back in the chat">↶ Back</button></div>';
     const wireBack = () => el.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', async () => {
       if (!(await ask('Take the last answer back? Its card comes again in the chat or here.', { ok: 'Take it back' }))) return;
@@ -2638,7 +2694,7 @@
     };
     // Cards in the chat: the page shows the card but its controls are off; the chat takes the answer.
     const dis = inChat ? ' disabled' : '';
-    let html = `<h2>${esc(Wc('card'))}</h2><div class="waitline"><span class="dot"></span>${inChat ? `This ${esc(w('card'))} is answered in the chat (⌨ in the bar brings it here)` : esc(say('waiting', 'Waiting for your answer'))}</div>`;
+    let html = `<h2>${esc(Wc('card'))}</h2><div class="waitline"><span class="dot"></span>${inChat ? `This ${esc(w('card'))} is answered in the chat${state && state.chatFirst ? ' (⌨ in the bar brings the next ones here)' : ''}` : esc(say('waiting', 'Waiting for your answer'))}</div>`;
     if (card.autoUntil) {
       const left = Math.max(0, Math.ceil((card.autoUntil - Date.now()) / 1000));
       html += `<div class="autoline"><svg width="26" height="26" viewBox="0 0 26 26"><circle cx="13" cy="13" r="10" fill="none" stroke="var(--line)" stroke-width="3"/><circle class="ring" cx="13" cy="13" r="10" fill="none" stroke="var(--accent)" stroke-width="3" pathLength="1" stroke-dasharray="1" stroke-dashoffset="0" transform="rotate(-90 13 13)" style="animation: draw-out ${left}s linear forwards"/></svg><span>Auto-pilot takes <b>${esc(card.recommended || '')}</b> in <b class="left">${left}</b> s · click an option to answer yourself</span><span class="spacer"></span><button class="small" data-autostop>Stop auto-pilot</button></div>`;
@@ -2725,6 +2781,8 @@
     const failed = [];
     const step = (name, draw) => { try { draw(); } catch (e) { delete drawnKeys[name]; failed.push(`${name}: ${(e && e.message) || String(e)}`); console.error(e); } };
     const card = state.card || null;
+    // With no card up, the page forgets the last one it announced: the same card shown again later is new again.
+    if (!card) seenCard = '';
     const isNew = !!card && card.id !== seenCard && answered !== card.id;
     fontK = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--base')) || 17) / 17;
     const common = [U.name, fontK, innerWidth($('map')), lessMotion()];
@@ -2873,6 +2931,7 @@
       ['levelTitle', 'explain', 'recommended', 'remaining', 'note', 'pack', 'question'].forEach(k => opt(c, k, str));
       if (!['bug', 'feature', 'problem', 'check'].includes(c.mark)) delete c.mark;
       if (c.autoUntil !== undefined) { if (typeof c.autoUntil !== 'number' || !Number.isFinite(c.autoUntil)) delete c.autoUntil; }
+      flags(c, ['inChat']);
       if (c.full !== undefined) { const full = {}; Object.keys(obj(c.full)).forEach(k => { full[k] = str(c.full[k]); }); c.full = full; }
       return c;
     };
@@ -2880,6 +2939,7 @@
     d.root = str(d.root); d.project = str(d.project) || 'project';
     d.record = obj(d.record);
     d.recordTrouble = d.recordTrouble === true;
+    d.chatCut = d.chatCut === true;
     d.record.runs = list(d.record.runs).map(run);
     // A mark of a kind the page has no drawing for is left out: the kinds are its own six, by their own keys.
     d.record.events = list(d.record.events).map(mark).filter(e => e.id && Object.keys(KINDS).includes(e.kind));
@@ -2900,8 +2960,16 @@
   async function fetchState() {
     const res = await api('/state');
     if (keyMissing) return;
-    if (!res.ok) throw new Error(`the board's server answered ${res.status}`);
-    const data = tidyState(await res.json());
+    // A server that answers with an error is there: its own words are kept for the bar, which otherwise says "gone".
+    if (!res.ok) {
+      let said = '';
+      try { said = String((await res.json()).error || ''); } catch (e) { /* no words with it */ }
+      throw Object.assign(new Error(`${res.status}${said ? ' · ' + said : ''}`), { answered: true });
+    }
+    const raw = await res.json();
+    // The state is an object; anything else that parses is not the board's answer and is not drawn as an empty board.
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw Object.assign(new Error("its answer is not the board's state"), { answered: true });
+    const data = tidyState(raw);
     renderAgent(data);
     renderAutoBtn(data.auto);
     renderChatFirstBtn(data.chatFirst);
@@ -2943,10 +3011,11 @@
           try { render(false); } catch (e) { console.error(e); }
         }
       }
-      failures = 0;
+      failures = 0; serverSaid = '';
     } catch (e) {
       failures += 1;
-      if (failures > 3) { $('agent').className = 'agent offline'; setHtml($('agent'), '<i></i>board server gone'); }
+      serverSaid = e && e.answered ? String(e.message || '').slice(0, 200) : '';
+      if (failures > 3) { $('agent').className = 'agent offline'; setHtml($('agent'), serverSaid ? '<i></i>board server error' : '<i></i>board server gone'); }
     }
     renderLive();
     polling = false;
@@ -3074,7 +3143,9 @@
     if (e.key === 'f') { e.preventDefault(); $('searchBox').focus(); $('searchBox').select(); return; }
     if (/^[1-4]$/.test(e.key) && state && state.card && answered !== state.card.id) {
       const b = $('card').querySelectorAll('.option')[Number(e.key) - 1];
-      if (b) { e.preventDefault(); b.click(); }
+      // Only an option the person can see answers to a key: not one behind an open dialog, in a panel that is
+      // closed, scrolled out of the window, or switched off.
+      if (b && canBeSeen(b)) { e.preventDefault(); b.click(); }
       return;
     }
     if (e.key === 'j' || e.key === 'k') {

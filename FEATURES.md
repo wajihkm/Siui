@@ -49,6 +49,12 @@ files, the chat around it and the cost.
   board say so, and the answer you just gave still reaches the assistant.
 - On the board, a note half written and the folds you opened are still there after the
   page draws again, and the waiting card is drawn first, whatever else fails to draw.
+- A question typed in place of an answer is not recorded as the answer: the assistant
+  replies on the card and shows it again. A world is closed only after its review card was
+  answered, and a card answered after the review brings the review back.
+- Two projects never share a board: each has a run folder of its own, whatever letters its
+  path is written in. A second chat in the same project leaves the first one's waiting
+  card on the board and asks its own cards in the chat.
 
 **The history of the project in one place**
 

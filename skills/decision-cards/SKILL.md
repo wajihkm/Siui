@@ -31,7 +31,7 @@ and applied. Nothing is generated before the boss.
 6. Boss level: one card listing every decision of the world, one line per level, with the
    options "Apply", "Change one" and "Stop". On Apply, make the edits with no commentary,
    then write one summary line per level where the pack says (nowhere when it says
-   nothing). On "Change one", ask which, then present that decision again.
+   nothing). On "Change one", ask which, then present that decision again, then the boss card again.
 7. When the user's answer is their own text ending in "?", answer it in the next card's
    note (≤ 40 words) and present the same card again.
 8. When the user dismisses a card, end the turn with one short line and wait.

@@ -344,6 +344,7 @@ class Board:
         self.last_record = None  # the text of the last record that parsed, for a poll that lands on a half-written file
         self.record_missing_since = None  # when the record file vanished, for the grace that covers a git reset
         self.record_bad_since = None  # since when the record file is there and cannot be read
+        self.chat_cut = False  # whether the chat log holds older turns than the state carries
         self._git_identity = None  # the -c identity options, found once
         os.makedirs(self.run, exist_ok=True)
         self.key = start_key(self.path("key")) if serving else ""
@@ -698,7 +699,9 @@ class Board:
                 if name == "README" or name in names:
                     continue
                 try:
-                    with open(path, encoding="utf-8") as handle:
+                    # A pack saved in another encoding is read as far as it reads: one such file must not take the
+                    # whole state, and with it the page, away.
+                    with open(path, encoding="utf-8", errors="replace") as handle:
                         lines = handle.read().split("\n")
                 except OSError:
                     continue
@@ -730,13 +733,16 @@ class Board:
         return found
 
     def chat_turns(self, limit=400):
-        """The last `limit` turns of the chat log, oldest first."""
+        """The last `limit` turns of the chat log, oldest first. `self.chat_cut` says whether older turns exist that
+        are not among them: the log is longer, or was rolled into a dated archive."""
         path = os.path.join(self.root, self.chat)
+        self.chat_cut = False
         try:
-            with open(path, encoding="utf-8") as handle:
+            with open(path, encoding="utf-8", errors="replace") as handle:
                 lines = handle.readlines()
         except OSError:
             return []
+        self.chat_cut = len(lines) > limit or len(self.chat_files()) > 1
         turns = []
         for line in lines[-limit:]:
             try:
@@ -925,6 +931,7 @@ class Board:
             "files": self.files_of(record) if isinstance(record, dict) else {},
             "card": card if isinstance(card, dict) and card.get("id") else None,
             "chat": self.chat_turns(),
+            "chatCut": self.chat_cut,
             "packs": self.packs(),
             "universes": self.universes(),
             "config": config if isinstance(config, dict) else {},
@@ -939,6 +946,14 @@ class Board:
         dismiss = bool(body.get("dismiss"))
         if not card_id or (not answer and not dismiss):
             return {"ok": False, "error": "id and answer are required"}
+        # Only the card the board shows now takes an answer. One sent late, after the chat took the card, would
+        # wait in the inbox and be taken for the answer to that card's next showing.
+        shown = read_json(self.path("card.json"), None)
+        if not isinstance(shown, dict) or shown.get("id") != card_id:
+            return {"ok": False, "error": "that card is no longer waiting; it was answered or taken back in the chat"}
+        # A card the chat's dialog holds is only shown here: nothing reads the inbox for it.
+        if shown.get("inChat") is True:
+            return {"ok": False, "error": "this card is being answered in the chat"}
         write_json(self.path("inbox-answer.json"), {"id": card_id, "answer": answer, "dismiss": dismiss, "at": time.time()})
         return {"ok": True}
 
@@ -998,7 +1013,7 @@ class Board:
         if notify:
             # The note is the person's own words; the decision is named by its id, its title stays in the record.
             where = card_ref(level, decision_id) or "a decision in the record"
-            self.prompt({"text": f"On the board, my note on {where}: {note}"})
+            self.prompt({"text": f"On the board I wrote a note on {where}. It is saved on that decision already: do not record it again as a decision of its own. The note: {note}"})
         return {"ok": True, "notified": notify}
 
     def event(self, body):
@@ -1585,7 +1600,8 @@ class Board:
         how = ("what was there before is kept as a git stash entry" if kept.startswith("the git stash entry")
                else "what was there before is kept as a save point" if kept
                else "nothing in the folder had changed since, so there was nothing to keep")
-        self.prompt({"text": f"I returned the project's files to a save point (commit {target['commit'][:7]}) from the board. My branch did not move; {how}. Re-read the files you rely on before going on."})
+        mine = " What was kept is mine to look at or drop: leave it as it is, and ask me nothing about it." if kept else ""
+        self.prompt({"text": f"I returned the project's files to a save point (commit {target['commit'][:7]}) from the board. My branch did not move; {how}.{mine} Re-read the files you rely on before going on."})
         return {"ok": True, "keptAs": kept}
 
     def back(self, body):
@@ -1682,9 +1698,14 @@ class Board:
             last = (ran.stderr or ran.stdout).strip().split("\n")[0] or "the editor refused"
         return {"ok": False, "error": last or "could not open it"}
 
-    def should_stop(self):
+    def should_stop(self, just_woke=False):
+        """Whether to end: a stop file, or a heartbeat the plugin stopped renewing. `just_woke`: the machine slept and
+        the heartbeat it wakes to is old through no fault of the plugin, whose next one is up to thirty seconds
+        away; only a stop file ends the server then."""
         if os.path.exists(self.path("stop")):
             return True
+        if just_woke:
+            return False
         heartbeat = self.path("heartbeat")
         if not os.path.exists(heartbeat):
             return time.time() - self.started > 180
@@ -1884,6 +1905,19 @@ def code_stamp_after(seconds):
     return code_stamp()
 
 
+def code_is_sound(folder=HERE):
+    """Whether the program's files, as they are on disk now, at least compile. The port is given up before the
+    successor starts, so a successor that cannot start would leave no board at all."""
+    for name in ("server.py", "recordfile.py", "launch.py"):
+        path = os.path.join(folder, name)
+        try:
+            with open(path, encoding="utf-8") as handle:
+                compile(handle.read(), path, "exec")
+        except (OSError, ValueError, SyntaxError):
+            return False
+    return True
+
+
 def restart_self(server, board, port):
     """Frees the port, starts this program again through the launcher with the same arguments and the port it
     holds, and exits; when the launcher is not there or fails, goes on serving as it is."""
@@ -1971,9 +2005,15 @@ def main():
     code_at_start = code_stamp()
 
     def watchdog():
+        last_turn, woke_until, refused = time.time(), 0.0, None
         while True:
             time.sleep(5)
-            if board.should_stop():
+            # A turn of this loop that took far longer than its pause was not running: the machine slept.
+            now_time = time.time()
+            if now_time - last_turn > 30:
+                woke_until = now_time + 90
+            last_turn = now_time
+            if board.should_stop(just_woke=now_time < woke_until):
                 try:
                     os.remove(board.path("server.json"))
                 except OSError:
@@ -1983,8 +2023,14 @@ def main():
             # the plugin, an edit while developing), a page newer than its server would meet routes that are not
             # there. So the server starts its successor on the same port and leaves.
             now = code_stamp()
-            if now != code_at_start and now == code_stamp_after(1.0):
-                restart_self(server, board, port)
+            if now != code_at_start and now != refused and now == code_stamp_after(1.0):
+                if code_is_sound():
+                    restart_self(server, board, port)
+                else:
+                    # A file caught in the middle of an update, or a broken one: this server stays up as it is
+                    # and looks again when the files change once more.
+                    refused = now
+                    print("the server's code changed and does not compile; staying up as it is", file=sys.stderr, flush=True)
 
     threading.Thread(target=watchdog, daemon=True).start()
     server.serve_forever()
