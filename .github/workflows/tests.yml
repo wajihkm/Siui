@@ -1,0 +1,54 @@
+# Every push and pull request: the board's Python tests on Linux, Windows and macOS, and the plugin's hooks tests
+# in Claude Code's own test runner. Nothing here needs a secret or a login.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  board:
+    name: board · ${{ matrix.os }} · Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ['3.10', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      # The server, the launcher, the wait and the record's file on real folders and real git repositories; the
+      # page in the runner's own Chrome (the page tests are skipped where no browser is found).
+      - name: The board's server, its page and the record's file
+        run: python -I -m unittest discover -s tests -v
+
+  hooks:
+    name: hooks · Claude Code's test runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Claude Code
+        run: npm install --global @anthropic-ai/claude-code
+      - name: Its version
+        run: claude --version
+      # The manifest, the hooks module and its types, as the engine will read them.
+      - name: The plugin as the engine reads it
+        run: claude plugin validate siui --profile directory
+      # siui/hooks/*.test.ts against the engine itself, each with a host held in memory.
+      - name: The plugin's hooks
+        run: claude plugin test siui

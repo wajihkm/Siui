@@ -96,6 +96,10 @@ plugin's `scaffold` or your own.
 |---|---|
 | The board's server, its page and the record's file | `python3 -I -m unittest discover -s tests` (the page tests need Chrome, Chromium or Edge) |
 | The plugin's hooks, run against the engine | `claude plugin test siui` |
+| The plugin as the engine reads it | `claude plugin validate siui --profile directory` |
+
+All three run at every push and pull request, the first on Linux, Windows and macOS
+(`.github/workflows/tests.yml`). None needs a login.
 
 ## License
 
