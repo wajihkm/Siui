@@ -36,6 +36,7 @@ import secrets
 import select
 import shutil
 import socket
+import socketserver
 import struct
 import subprocess
 import sys
@@ -1958,14 +1959,19 @@ def port_answers(port):
 
 
 class BoardServer(ThreadingHTTPServer):
-    """On Windows the address is taken for this server alone, never shared with another listener."""
+    """The board's listener. It binds without asking the system for this machine's name: the library's own bind does
+    (`socket.getfqdn`), a look-up that takes many seconds on macOS, longer than the plugin waits for the board to
+    start, and the name is used for nothing here. On Windows the address is taken for this server alone, never
+    shared with another listener."""
 
     if os.name == "nt":
         allow_reuse_address = False
 
-        def server_bind(self):
+    def server_bind(self):
+        if os.name == "nt":
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-            super().server_bind()
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
 
 
 def main():

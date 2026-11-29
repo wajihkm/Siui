@@ -81,6 +81,16 @@ def on_a_port_that_answers(make, visit, accept, close):
     return dom, server
 
 
+class Quick(http.server.ThreadingHTTPServer):
+    """A test's server that binds at once: the library's own bind asks the system for this machine's name, which
+    takes many seconds on macOS."""
+
+    def server_bind(self):
+        import socketserver
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
+
+
 class Board:
     """The test's own board server: the real page with the driver added, and whatever state it is given."""
 
@@ -164,7 +174,7 @@ class Board:
                     # An error's words come from the server; a hostile one must stay words too.
                     self.send({"ok": False, "error": hostile.payload("p.error")})
 
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server = Quick(("127.0.0.1", 0), Handler)
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
@@ -207,7 +217,7 @@ def dump_page(browser, page_html, budget=4000):
             self.wfile.write(data)
 
     def make():
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        server = Quick(("127.0.0.1", 0), Handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         return server
 

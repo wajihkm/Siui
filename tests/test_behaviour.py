@@ -152,6 +152,26 @@ class Leaving(unittest.TestCase):
             pass
         self.assertTrue(self.board.should_stop(just_woke=True), "a stop file must end it at once")
 
+    def test_the_server_binds_without_asking_for_the_machines_name(self):
+        """The library's own bind looks this machine's name up, which takes many seconds on macOS: longer than the
+        plugin waits for the board, so there it never started."""
+        from unittest import mock
+        import socket
+
+        def slow(*_):
+            raise AssertionError("the server asked the system for this machine's name")
+
+        started = time.time()
+        with mock.patch.object(socket, "getfqdn", slow), mock.patch.object(socket, "gethostbyaddr", slow):
+            listener = self.server.BoardServer(("127.0.0.1", 0), self.server.make_handler(self.board))
+        try:
+            self.assertLess(time.time() - started, 1)
+            self.assertEqual(listener.server_name, "127.0.0.1")
+            self.assertEqual(listener.server_port, listener.server_address[1])
+            self.assertGreater(listener.server_port, 0)
+        finally:
+            listener.server_close()
+
     def test_the_port_is_handed_only_to_code_that_compiles(self):
         self.assertTrue(self.server.code_is_sound())
         copy = os.path.join(self.folder, "board")
@@ -189,6 +209,23 @@ class Waiting(unittest.TestCase):
         with open(os.path.join(self.run_folder, name), "w", encoding="utf-8") as handle:
             json.dump(data, handle)
 
+    def start_wait(self, seconds):
+        """Starts the wait and returns once its loop is surely turning: the wait renews its beat file at the loop's
+        first turn. A fixed pause would do on a fast machine only; on a slow one the program would be paused while
+        it still starts, and wake as one that never saw the sleep."""
+        beat = os.path.join(self.run_folder, "session-of-this-test")
+        waiting = subprocess.Popen([sys.executable, "-I", WAIT, self.run_folder, "stack", seconds, "board", beat], stdout=subprocess.PIPE, text=True)
+        for _ in range(400):
+            if os.path.exists(beat):
+                break
+            time.sleep(0.05)
+        else:
+            waiting.kill()
+            waiting.stdout.close()
+            self.fail("the wait did not start")
+        time.sleep(0.3)
+        return waiting
+
     def wait(self, *more, seconds="2"):
         return subprocess.run([sys.executable, "-I", WAIT, self.run_folder, "stack", seconds, *more], capture_output=True, text=True, timeout=60)
 
@@ -224,9 +261,8 @@ class Waiting(unittest.TestCase):
     def test_a_machine_that_slept_keeps_the_card_on_the_board(self):
         """The wait is paused as a sleeping machine pauses it, long enough for the page's mark to go stale. Woken, it
         gives the page a moment to poll again instead of sending the card back to the chat at once."""
-        waiting = subprocess.Popen([sys.executable, "-I", WAIT, self.run_folder, "stack", "120"], stdout=subprocess.PIPE, text=True)
+        waiting = self.start_wait("120")
         try:
-            time.sleep(0.6)
             os.kill(waiting.pid, signal.SIGSTOP)
             time.sleep(6.5)
             self.touch("alive", age=3600)  # as old as the sleep was long
@@ -247,9 +283,8 @@ class Waiting(unittest.TestCase):
     def test_a_sleep_longer_than_what_was_left_of_the_wait_keeps_the_card_too(self):
         """Nearly every real sleep outlasts the wait's remaining time. The wait must see the gap before it looks at
         its clock, or it ends at once and its successor finds the stale mark."""
-        waiting = subprocess.Popen([sys.executable, "-I", WAIT, self.run_folder, "stack", "3"], stdout=subprocess.PIPE, text=True)
+        waiting = self.start_wait("3")
         try:
-            time.sleep(0.6)
             os.kill(waiting.pid, signal.SIGSTOP)
             time.sleep(6.5)
             self.touch("alive", age=3600)
@@ -292,9 +327,8 @@ class Waiting(unittest.TestCase):
 
     @unittest.skipUnless(hasattr(signal, "SIGSTOP"), "no way to pause a program here")
     def test_a_page_that_stays_away_after_the_sleep_still_ends_the_wait(self):
-        waiting = subprocess.Popen([sys.executable, "-I", WAIT, self.run_folder, "stack", "120"], stdout=subprocess.PIPE, text=True)
+        waiting = self.start_wait("120")
         try:
-            time.sleep(0.6)
             os.kill(waiting.pid, signal.SIGSTOP)
             time.sleep(6.5)
             self.touch("alive", age=3600)

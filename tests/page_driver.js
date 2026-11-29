@@ -76,7 +76,12 @@
     if (save) {
       click(save); await sleep(80); note('save point name');
       const ok = document.querySelector('#ask[open] [value=ok]');
-      if (ok) { ok.click(); await sleep(250); note('save point new files'); out.asked = !!document.querySelector('#ask[open] [data-alt]:not([hidden])'); }
+      if (ok) {
+        ok.click();
+        // The server's question comes back in its own time: on a busy machine that is more than a moment.
+        for (let i = 0; i < 40 && !document.querySelector('#ask[open] [data-alt]:not([hidden])'); i += 1) await sleep(100);
+        note('save point new files'); out.asked = !!document.querySelector('#ask[open] [data-alt]:not([hidden])');
+      }
       closeDialogs();
     }
 

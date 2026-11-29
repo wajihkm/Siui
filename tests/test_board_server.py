@@ -86,7 +86,9 @@ class Running:
         self.process = subprocess.Popen([sys.executable, "-I", SERVER, "--root", self.root, "--run", self.run, "--record", record_at, "--chat", chat_at, "--port", str(free_port())],
                                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=dict(os.environ, **(env or {})))
         self.port = None
-        for _ in range(100):
+        # A shared machine may take its time to start a program; the server itself is up in a fraction of a second
+        # (BoardServer's test holds it to that).
+        for _ in range(400):
             try:
                 with open(os.path.join(self.run, "server.json"), encoding="utf-8") as handle:
                     self.port = json.load(handle)["port"]
@@ -97,7 +99,7 @@ class Running:
                 time.sleep(0.05)
         if self.port is None:
             self.close()
-            raise RuntimeError("the server did not start")
+            raise RuntimeError("the server did not start within twenty seconds")
 
     @property
     def key(self):
@@ -1085,22 +1087,33 @@ class SavePoints(unittest.TestCase):
         if os.name == "nt":
             self.skipTest("such names are not made on Windows")
         odd = os.path.join(os.fsencode(self.repo), b"project", b"src", b"caf\xe9 \xff.txt")
-        with open(odd, "wb") as handle:
-            handle.write(b"bytes\n")
+        try:
+            with open(odd, "wb") as handle:
+                handle.write(b"bytes\n")
+            takes_any_bytes = True
+        except OSError:
+            # A filesystem that takes only names in UTF-8, as macOS's does: no such file can be there to keep.
+            takes_any_bytes = False
         self.write("project/src/ lead and trail .txt", "spaces\n")
         self.write("project/src/-dash.txt", "dash\n")
         saved = self.save("odd names", newFiles="all")
         self.assertEqual(saved["ok"], True, saved)
         held = subprocess.run(["git", "ls-tree", "-r", "-z", "--name-only", saved["commit"]], cwd=self.repo, capture_output=True).stdout.split(b"\0")
-        self.assertIn(b"project/src/caf\xe9 \xff.txt", held)
+        if takes_any_bytes:
+            self.assertIn(b"project/src/caf\xe9 \xff.txt", held)
         self.assertIn(b"project/src/ lead and trail .txt", held)
-        os.remove(odd)
+        self.assertIn(b"project/src/-dash.txt", held)
+        if takes_any_bytes:
+            os.remove(odd)
         self.write("project/src/ lead and trail .txt", "changed\n")
+        os.remove(os.path.join(self.repo, "project", "src", "-dash.txt"))
         back = self.back(saved["id"])
         self.assertEqual(back["ok"], True, back)
-        with open(odd, "rb") as handle:
-            self.assertEqual(handle.read(), b"bytes\n")
+        if takes_any_bytes:
+            with open(odd, "rb") as handle:
+                self.assertEqual(handle.read(), b"bytes\n")
         self.assertEqual(self.read("project/src/ lead and trail .txt"), "spaces\n")
+        self.assertEqual(self.read("project/src/-dash.txt"), "dash\n")
 
     def test_a_project_that_is_the_whole_repository(self):
         """Names from the repository's top then begin with the file's own name: a space in front must stay."""
