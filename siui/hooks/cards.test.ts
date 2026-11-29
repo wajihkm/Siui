@@ -7,7 +7,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { EngineInterface, On } from 'claude-code'
 
-import { boardPaths, carryOver, markOf } from './board'
+import { boardPaths, carryOver, isAnothersCard, leaveBoard, markOf } from './board'
 import { clearCostTarget, setCostTarget, settleCost } from './cost'
 import type { GameRecord } from './record'
 
@@ -41,8 +41,8 @@ function host(on: On, files: Map<string, string>, how: How = {}): { asked: strin
   const waits: string[][] = []
   const answers = [...(how.answers ?? ['Yes'])]
   if (how.boardOpen) files.set(`${RUN}/alive`, '')
-  // The other session renews a beat of its own, by its id.
-  if (how.beating) files.set(`${RUN}/session-another-session`, String(NOW))
+  // The other session renews a beat of its own, by its id: the time it was renewed at.
+  if (how.beating) files.set(`${RUN}/session-another-session`, String(NOW - (how.beatAge ?? 1_000)))
   on('session.root', () => ({ value: ROOT }))
   on('session.id', () => ({ value: 'this-session' }))
   on('env.get', (_, e) => ({ value: e.name === 'HOME' ? '/home/t' : undefined }))
@@ -61,7 +61,7 @@ function host(on: On, files: Map<string, string>, how: How = {}): { asked: strin
   on('fs.stat', (_, e) => {
     if (!files.has(e.path)) throw new Error('no such file')
 
-    return { value: { kind: 'file', size: 0, mtimeMs: NOW - (e.path.includes('/session-') ? how.beatAge ?? 1_000 : 1_000) } } as never
+    return { value: { kind: 'file', size: 0, mtimeMs: NOW - 1_000 } } as never
   })
   if (how.usd) on('session.usage', () => ({ value: { cost: { usd: how.usd?.() ?? 0 }, startedAt: 7, context: {}, rateLimits: [] } }) as never)
   on('clock.sleep', () => ({ value: undefined }))
@@ -501,6 +501,8 @@ function engine(files: Map<string, string>, env: Record<string, string>): Engine
     },
     process: { run: async (argv: readonly string[]) => ({ exitCode: 0, stdout: argv.includes('-c') ? '3\n' : '', stderr: '' }) },
     plugin: { root: '/plugin' },
+    session: { id: async () => env.SESSION ?? 'this-session' },
+    clock: { now: async () => NOW },
   } as unknown as EngineInterface
 }
 
@@ -538,4 +540,29 @@ test('what was chosen in the run folder\'s old place comes along once, and never
   const other = engine(bare, { HOME: '/home/t' })
   await carryOver(other, await boardPaths(other, ROOT))
   expect([...bare.keys()]).toEqual(['/home/t/.cache/siui/proj/save-points.json'])
+})
+
+test('a session that ends takes its card and its beat with it, and nothing of another session', async () => {
+  const files = new Map<string, string>()
+  const mine = engine(files, { HOME: '/home/t', SESSION: 'session-a' })
+  const other = engine(files, { HOME: '/home/t', SESSION: 'session-b' })
+  const paths = await boardPaths(mine, ROOT)
+  files.set(paths.card, JSON.stringify({ id: 'stack', title: 'The stack', owner: 'session-a' }))
+  files.set(`${paths.run}/session-session-a`, String(NOW - 2_000))
+
+  // While A is at work its card is its own: B steps around it.
+  expect(await isAnothersCard(other, paths)).toBe(true)
+  expect(await isAnothersCard(mine, paths)).toBe(false)
+
+  // B ends: A's card and beat stay.
+  await leaveBoard(other, paths)
+  expect((JSON.parse(files.get(paths.card) ?? '{}') as { id?: string }).id).toBe('stack')
+  expect(await isAnothersCard(other, paths)).toBe(true)
+
+  // A ends: its card is off the board and its beat says it is gone, at once.
+  await leaveBoard(mine, paths)
+  expect(files.get(paths.card)?.trim()).toBe('{}')
+  expect(files.get(`${paths.run}/session-session-a`)).toBe('0')
+  files.set(paths.card, JSON.stringify({ id: 'ghost', title: 'Left behind', owner: 'session-a' }))
+  expect(await isAnothersCard(other, paths)).toBe(false)
 })

@@ -400,10 +400,11 @@ export async function isAnothersCard($: EngineInterface, paths: BoardPaths): Pro
   const owner = await cardOwner($, paths)
   if (owner === '' || owner === (await sessionId($))) return false
   try {
-    const { mtimeMs } = await $.fs.stat(beatFile(paths, owner))
+    // The beat holds the time it was renewed at: every thirty seconds by the session's timers, every twenty by
+    // its wait on the board. A session that ended wrote 0 into it.
+    const renewed = Number((await $.fs.read(beatFile(paths, owner))).trim())
 
-    // The beat is renewed every thirty seconds by the session's timers, every twenty by its wait on the board.
-    return (await $.clock.now()) - mtimeMs < 60_000
+    return Number.isFinite(renewed) && renewed > 0 && (await $.clock.now()) - renewed < 60_000
   } catch {
     return false
   }
@@ -439,14 +440,16 @@ export async function beat($: EngineInterface, paths: BoardPaths): Promise<void>
 }
 
 /**
- * A session that ends takes its own card off the board and its beat with it,
- * so the next session of the project finds nothing of it to step around.
+ * A session that ends takes its own card off the board and ends its beat (a
+ * 0 in its file, which the launcher clears in time), so the next session of
+ * the project finds nothing of it to step around. Two writes and no program
+ * started: the end of a session has little time.
  */
 export async function leaveBoard($: EngineInterface, paths: BoardPaths): Promise<void> {
   try {
     await publishCard($, paths, null)
     const mine = await sessionId($)
-    if (mine !== '') await launch($, ['remove', beatFile(paths, mine)], 5_000)
+    if (mine !== '' && (await $.fs.exists(beatFile(paths, mine)))) await $.fs.write(beatFile(paths, mine), '0')
   } catch {
     // the board is a mirror
   }

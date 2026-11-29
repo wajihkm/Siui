@@ -761,6 +761,8 @@ export const register: Register = on => {
 
   on('session.end', async ($, e, next) => {
     const paths = await boardPaths($, await $.session.root())
+    // The timers first: a beat renewed after the session left would say it is still there.
+    stopBoardTimers?.()
     await leaveBoard($, paths)
     await writeStatus($, paths, 'ended')
 
