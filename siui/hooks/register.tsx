@@ -21,6 +21,7 @@ import {
   clearInbox,
   drainPrompts,
   isAnothersCard,
+  leaveBoard,
   isChatFirst,
   ensureServer,
   isAutoOn,
@@ -617,6 +618,8 @@ async function runCommand($: EngineInterface, e: { args: string }) {
       ownAsk = false
     }
     if (choice !== 'Abandon') return { text: 'Kept.' }
+    // What was spent up to here is the last decision's: charged before the world closes and the counting ends.
+    await settleCost($, record)
     run.finishedAt = today()
     run.abandonedAt = today()
     await writeRecord($, root, record, config.record)
@@ -757,7 +760,9 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   on('session.end', async ($, e, next) => {
-    await writeStatus($, await boardPaths($, await $.session.root()), 'ended')
+    const paths = await boardPaths($, await $.session.root())
+    await leaveBoard($, paths)
+    await writeStatus($, paths, 'ended')
 
     return next(e)
   }).catch(($, e, next) => next(e))
@@ -1152,14 +1157,13 @@ export const register: Register = on => {
       $.ui.status(`${statusLine(current)} · on the board`)
       $.ui.toast('The card is waiting on the board')
       answer = await waitOnBoard($, paths, current.id)
-      if (answer === undefined) {
-        // The chat dialog takes the card. When the page went away the published card is cleared, so a page
-        // opened again does not answer into an inbox nobody reads; when the person switched cards to the
-        // chat on the page, the card stays there as a mirror, as every card does under that switch.
-        $.ui.status(statusLine(current))
-        if (!(await isChatFirst($, paths))) await publishCard($, paths, null)
-      }
+      // The page went away, or the person switched cards to the chat on it: the chat's dialog takes the card.
+      if (answer === undefined) $.ui.status(statusLine(current))
     }
+    // While the dialog holds the card the board shows it and takes no answer for it (`inChat`): an answer given
+    // there would wait in an inbox nobody reads. This is so whether the page was closed, opens later, or has the
+    // switch "cards in the chat" turned on or off meanwhile.
+    if (answer === undefined && !isBoardTaken) await publishCard($, paths, { ...current, inChat: true } as GameCard)
 
     // A dismissal, from the chat dialog or the board's Dismiss button: the card is cleared and, when
     // it is a decision, kept as skipped: counted nowhere, presented again when the run goes on or
@@ -1257,8 +1261,12 @@ export const register: Register = on => {
     await publishCard($, paths, null)
     await writeStatus($, paths, 'working', 'thinking')
     const isOther = !labels.includes(answer)
-    // "Stop" ends the turn: on an info card it is the option the plugin adds, and on any card it is what it says.
-    const isStop = answer.trim().toLowerCase() === 'stop'
+    // "Stop" ends the turn on an info card (the option the plugin adds) and on the boss, where the protocol gives
+    // it that meaning. On a decision card it is an answer like any other ("Retry" or "Stop"), and a typed word is too.
+    const isStop = current.kind !== 'decision' && answer === 'Stop' && labels.includes(answer)
+    // The review counts as answered when the answer is the one that applies: the card's first option (the
+    // protocol's Apply), or the one it recommends. "Change one", or words of the person's own, is not that.
+    const isApplied = current.kind === 'boss' && labels.includes(answer) && (answer === labels[0] || answer === current.recommended) && !isStop
     const decision: GameDecision = {
       level: current.level,
       id: current.id,
@@ -1313,7 +1321,7 @@ export const register: Register = on => {
       addDecision(run, decision, routed.levelTitle ?? current.levelTitle, routed.levelTitle ? undefined : current.count)
       // A card answered after the review: what was reviewed has changed, so the review comes again before the world closes.
       if (run.boss !== undefined && run.finishedAt === null) delete run.boss
-      setCostTarget(run.id, decision.level, decision.id)
+      setCostTarget(run.id, decision.level, decision.id, run.finishedAt === null)
       await writeRecord($, root, record, config.record)
       await update($, history, list => [...list.filter(one => !(one.level === decision.level && one.id === decision.id)), decision].slice(-200))
       const decided = run.decisions.filter(one => one.level === decision.level).length
@@ -1331,9 +1339,9 @@ export const register: Register = on => {
       if (run) {
         if (run.levels[current.level] === undefined) run.levels[current.level] = 'open'
         if (current.levelTitle) run.levelTitles = { ...(run.levelTitles ?? {}), [current.level]: current.levelTitle }
-        // The review was answered: `done` asks for that before it closes the world. Stop is no answer to it.
-        if (isStop) delete run.boss
-        else run.boss = { level: current.level, answer, at: decision.at }
+        // The review was answered with the option that applies: `done` asks for that before it closes the world.
+        if (isApplied) run.boss = { level: current.level, answer, at: decision.at }
+        else delete run.boss
         await writeRecord($, root, record, config.record)
       }
     }
@@ -1403,6 +1411,10 @@ export const register: Register = on => {
     }
     // After a merge the record was read again: `run2` is the run as it stands now, `run` a stale copy.
     const run2 = openRun(record) ?? run
+    // The edits a world's boss applied were made before this call: they are charged to its last decision now,
+    // before the world closes; what the turn spends after is nobody's.
+    await settleCost($, record)
+    clearCostTarget()
     run2.finishedAt = today()
     for (const level of Object.keys(run2.levels)) run2.levels[level] = 'done'
     for (const level of run2.plan ?? []) run2.levels[level.level] = 'done'

@@ -7,7 +7,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { EngineInterface, On } from 'claude-code'
 
-import { markOf } from './board'
+import { boardPaths, carryOver, markOf } from './board'
 import { clearCostTarget, setCostTarget, settleCost } from './cost'
 import type { GameRecord } from './record'
 
@@ -26,6 +26,10 @@ type How = {
   boardOpen?: boolean
   /** The other session of the project is at work with the board: its own beat is fresh. */
   beating?: boolean
+  /** How old that beat is, in milliseconds; a second when not given. */
+  beatAge?: number
+  /** What the session has spent so far, in dollars, as the engine's ledger says. */
+  usd?: () => number
   /** board/wait.py, as the test wants it to end. */
   wait?: (args: readonly string[], files: Map<string, string>) => Ran
 }
@@ -57,8 +61,9 @@ function host(on: On, files: Map<string, string>, how: How = {}): { asked: strin
   on('fs.stat', (_, e) => {
     if (!files.has(e.path)) throw new Error('no such file')
 
-    return { value: { kind: 'file', size: 0, mtimeMs: NOW - 1_000 } } as never
+    return { value: { kind: 'file', size: 0, mtimeMs: NOW - (e.path.includes('/session-') ? how.beatAge ?? 1_000 : 1_000) } } as never
   })
+  if (how.usd) on('session.usage', () => ({ value: { cost: { usd: how.usd?.() ?? 0 }, startedAt: 7, context: {}, rateLimits: [] } }) as never)
   on('clock.sleep', () => ({ value: undefined }))
   on('clock.now', () => ({ value: NOW }))
   on('ui.status', () => ({ value: undefined }))
@@ -205,6 +210,28 @@ test('after the review is answered the world closes at once', async ($, on) => {
   expect(typeof held(files).runs[0]?.finishedAt).toBe('string')
 })
 
+test('"Change one" on the review, or words of the person\'s own, is not the review answered', async ($, on) => {
+  const files = new Map([[RECORD, record()]])
+  host(on, files, { answers: ['Change something', 'not yet, 1-1 looks wrong'] })
+
+  await $.tool.call(BOSS)
+  expect(held(files).runs[0]?.boss).toBeUndefined()
+  expect(said(await $.tool.call({ tool: 'mcp__siui__done' }))).toEqual(expect.objectContaining({ askFirst: true }))
+  await $.tool.call(BOSS)
+  expect(held(files).runs[0]?.boss).toBeUndefined()
+  expect(held(files).runs[0]?.finishedAt).toBeNull()
+})
+
+test('Stop as an option of a decision card is an answer like any other', async ($, on) => {
+  const files = new Map([[RECORD, record()]])
+  host(on, files, { answers: ['Stop'] })
+
+  const made = await $.tool.call({ ...CARD, id: 'failing-job', options: [{ label: 'Retry' }, { label: 'Stop' }] })
+
+  expect(answersOf(files)).toEqual(['name=Demo', 'failing-job=Stop'])
+  expect(told(made)).toContain('Present the next card')
+})
+
 test('Stop on the review is no answer to it', async ($, on) => {
   const files = new Map([[RECORD, record()]])
   host(on, files, { answers: ['Stop'] })
@@ -238,14 +265,33 @@ test('an answer left in the inbox by an earlier showing is not taken for this on
   expect(answersOf(files)).toEqual(['name=Demo', 'stack=Yes'])
 })
 
-test('the board answers a card while its page is open', async ($, on) => {
+test('the board answers a card while its page is open, and the wait keeps the session\'s beat', async ($, on) => {
   const files = new Map([[RECORD, record()]])
-  const { asked } = host(on, files, { boardOpen: true, wait: () => ({ exitCode: 0, stdout: '{"answer": "No"}' }) })
+  let shown = ''
+  const wait = (_: readonly string[], all: Map<string, string>): Ran => {
+    shown = all.get(CARD_FILE) ?? ''
+
+    return { exitCode: 0, stdout: '{"answer": "No"}' }
+  }
+  const { asked, waits } = host(on, files, { boardOpen: true, wait })
 
   const made = await $.tool.call(CARD)
 
   expect(asked).toEqual([])
   expect(said(made)).toEqual(expect.objectContaining({ answer: 'No' }))
+  // On the board the card takes answers (no `inChat`), and a beat of this session's own is there with no timer running.
+  expect((JSON.parse(shown) as { inChat?: boolean }).inChat).toBeUndefined()
+  expect(files.has(`${RUN}/session-this-session`)).toBe(true)
+  expect(waits[0]?.slice(3)).toEqual(['board', `${RUN}/session-this-session`])
+})
+
+test('a card whose session stopped beating is nobody\'s, though its beat file is still there', async ($, on) => {
+  const files = new Map([[RECORD, record()], [CARD_FILE, JSON.stringify({ id: 'their-card', title: 'Theirs', owner: 'another-session' })]])
+  const { waits } = host(on, files, { boardOpen: true, beating: true, beatAge: 5 * 60_000, wait: () => ({ exitCode: 0, stdout: '{"answer": "Yes"}' }) })
+
+  await $.tool.call(CARD)
+
+  expect(waits.length).toBe(1)
 })
 
 test('cards switched to the chat while one waits on the board: the dialog takes it, the board keeps showing it', async ($, on) => {
@@ -261,19 +307,31 @@ test('cards switched to the chat while one waits on the board: the dialog takes 
   const made = await $.tool.call(CARD)
 
   expect(asked.length).toBe(1)
-  expect((JSON.parse(shownWhileAsked[0] ?? '{}') as { id?: string }).id).toBe('stack')
+  expect(JSON.parse(shownWhileAsked[0] ?? '{}')).toEqual(expect.objectContaining({ id: 'stack', inChat: true }))
   expect(said(made)).toEqual(expect.objectContaining({ answer: 'No' }))
   expect(files.get(CARD_FILE)?.trim()).toBe('{}')
 })
 
-test('a page that went away gives the card to the chat and takes it off the board', async ($, on) => {
+test('while the chat\'s dialog holds a card the board shows it as the chat\'s, whatever sent it there', async ($, on) => {
+  // The page went away while the card waited on it.
   const files = new Map([[RECORD, record()]])
   const { asked, shownWhileAsked } = host(on, files, { answers: ['No'], boardOpen: true, wait: () => ({ exitCode: 4, stdout: '' }) })
 
   await $.tool.call(CARD)
 
   expect(asked.length).toBe(1)
-  expect(shownWhileAsked[0]?.trim()).toBe('{}')
+  expect(JSON.parse(shownWhileAsked[0] ?? '{}')).toEqual(expect.objectContaining({ id: 'stack', inChat: true, owner: 'this-session' }))
+  expect(files.get(CARD_FILE)?.trim()).toBe('{}')
+})
+
+test('a card asked in the chat with no board open is marked so too, for a page opened later', async ($, on) => {
+  const files = new Map([[RECORD, record()]])
+  const { shownWhileAsked, waits } = host(on, files, { answers: ['Yes'] })
+
+  await $.tool.call(CARD)
+
+  expect(waits).toEqual([])
+  expect(JSON.parse(shownWhileAsked[0] ?? '{}')).toEqual(expect.objectContaining({ id: 'stack', inChat: true }))
 })
 
 test('a card on the board carries its session, and another session of the project leaves it alone', async ($, on) => {
@@ -308,11 +366,71 @@ test('a card left by a session that is gone is nobody\'s: the board is used', as
   expect(files.get(CARD_FILE)?.trim()).toBe('{}')
 })
 
+/** What a session's start asks of the engine beyond the host above. */
+function starting(on: On): void {
+  on('tool.register', () => ({ value: undefined }) as never)
+  on('command.register', (_, e) => ({ value: { command: (e as unknown as { name: string }).name } }) as never)
+  on('store.get', () => ({ value: undefined }))
+  on('session.start', (_, e) => ({ cwd: (e as unknown as { cwd: string }).cwd }) as never)
+}
+const START = { cwd: '/', surface: 'desktop', isInteractive: true } as const
+
+test('a session that starts clears what a session long gone left on the board', async ($, on) => {
+  const files = new Map([
+    [CARD_FILE, JSON.stringify({ id: 'ghost', title: 'Ghost', owner: 'a-session-long-gone' })],
+    [INBOX, JSON.stringify({ id: 'ghost', answer: 'late', at: 1 })],
+    [`${RUN}/auto.json`, '{"on": true}'],
+  ])
+  host(on, files)
+  starting(on)
+
+  await $.session.start(START as never)
+
+  expect(files.get(CARD_FILE)?.trim()).toBe('{}')
+  expect(files.get(INBOX)).toBe('')
+  expect((JSON.parse(files.get(`${RUN}/auto.json`) ?? '{}') as { on?: boolean }).on).toBe(false)
+})
+
+test('a session that starts leaves the card, the answer and the switches of another session at work', async ($, on) => {
+  const theirs = JSON.stringify({ id: 'their-card', title: 'Theirs', owner: 'another-session' })
+  const files = new Map([[CARD_FILE, theirs], [INBOX, JSON.stringify({ id: 'their-card', answer: 'Mine', at: 1 })], [`${RUN}/auto.json`, '{"on": true}']])
+  host(on, files, { beating: true })
+  starting(on)
+
+  await $.session.start(START as never)
+
+  expect(files.get(CARD_FILE)).toBe(theirs)
+  expect(files.get(INBOX)).toContain('their-card')
+  expect((JSON.parse(files.get(`${RUN}/auto.json`) ?? '{}') as { on?: boolean }).on).toBe(true)
+})
+
 test('two projects whose folders read the same without their letters have run folders of their own', () => {
   expect(markOf('/home/t/مشروع')).not.toBe(markOf('/home/t/проект'))
   expect(markOf('/a/b-c')).not.toBe(markOf('/a-b/c'))
   expect(markOf('/proj')).toBe(markOf('/proj'))
   expect(markOf('/proj')).toMatch(/^[0-9a-f]{10}$/)
+})
+
+test('the turn that applies a world is charged to its last decision, and a card on a closed world is charged like any other', async ($, on) => {
+  const files = new Map([[RECORD, record()]])
+  let usd = 0.2
+  host(on, files, { answers: ['Yes', 'Apply', 'Later', 'Yes'], usd: () => usd })
+  const costOf = (id: string) => held(files).runs[0]?.decisions.find(one => one.id === id)?.cost ?? 0
+
+  await $.tool.call(CARD) // the last decision of the world
+  const before = costOf('stack')
+  usd += 5 // the review, then the edits it applied
+  await $.tool.call(BOSS)
+  await $.tool.call({ tool: 'mcp__siui__done' })
+  expect(Math.round((costOf('stack') - before) * 100) / 100).toBe(5)
+  expect(typeof held(files).runs[0]?.finishedAt).toBe('string')
+
+  // A late decision on a stage of the closed world, then the work it asked for, then another card.
+  await $.tool.call({ ...CARD, id: 'late-one' })
+  usd += 3
+  await $.tool.call({ ...CARD, id: 'late-two' })
+  expect(costOf('late-one')).toBe(3)
+  expect(Math.round((costOf('stack') - before) * 100) / 100).toBe(5)
 })
 
 /** The one call the cost module makes on the engine, answered from a figure the test moves. */
@@ -363,4 +481,61 @@ test('what is spent with game mode off is no decision\'s', async () => {
   usd = 9.1
   expect(await settleCost(engine, made)).toBe(true)
   expect(made.runs[0]?.decisions[0]?.cost).toBe(0.1)
+})
+
+/** An engine of the test's own for the board's helpers: files in a map, the environment given, a launcher that says yes. */
+function engine(files: Map<string, string>, env: Record<string, string>): EngineInterface {
+  return {
+    env: { get: async (name: string) => env[name] },
+    fs: {
+      exists: async (path: string) => files.has(path),
+      read: async (path: string) => {
+        const text = files.get(path)
+        if (text === undefined) throw new Error('no such file')
+
+        return text
+      },
+      write: async (path: string, text: string) => {
+        files.set(path, text)
+      },
+    },
+    process: { run: async (argv: readonly string[]) => ({ exitCode: 0, stdout: argv.includes('-c') ? '3\n' : '', stderr: '' }) },
+    plugin: { root: '/plugin' },
+  } as unknown as EngineInterface
+}
+
+test('on Windows one folder has one run folder, however its path is spelled', async () => {
+  const windows = engine(new Map(), { OS: 'Windows_NT', LOCALAPPDATA: 'C:\\Users\\Me\\AppData\\Local' })
+  const one = await boardPaths(windows, 'C:\\Users\\Me\\Proj')
+  const other = await boardPaths(windows, 'c:/users/me/proj')
+  expect(one.run.slice(-10)).toBe(other.run.slice(-10))
+  // Elsewhere two spellings are two folders.
+  const linux = engine(new Map(), { HOME: '/home/t' })
+  expect((await boardPaths(linux, '/home/t/Proj')).run.slice(-10)).not.toBe((await boardPaths(linux, '/home/t/proj')).run.slice(-10))
+})
+
+test('what was chosen in the run folder\'s old place comes along once, and never over a newer choice', async () => {
+  const files = new Map<string, string>()
+  const linux = engine(files, { HOME: '/home/t' })
+  const paths = await boardPaths(linux, ROOT)
+  expect(paths.legacy).toBe('/home/t/.cache/siui/proj')
+  files.set(`${paths.legacy}/save-points.json`, '{"mode": "tracked"}')
+  files.set(`${paths.legacy}/chat-first.json`, '{"on": true}')
+
+  await carryOver(linux, paths)
+  expect((JSON.parse(files.get(paths.saveMode) ?? '{}') as { mode?: string }).mode).toBe('tracked')
+  expect((JSON.parse(files.get(paths.chatFirst) ?? '{}') as { on?: boolean }).on).toBe(true)
+
+  // Chosen anew in the new place: the old answers no longer count.
+  files.set(paths.saveMode, '{"mode": "all"}')
+  files.set(paths.chatFirst, '{"on": false}')
+  await carryOver(linux, paths)
+  expect((JSON.parse(files.get(paths.saveMode) ?? '{}') as { mode?: string }).mode).toBe('all')
+  expect((JSON.parse(files.get(paths.chatFirst) ?? '{}') as { on?: boolean }).on).toBe(false)
+
+  // An old place that says nothing of use brings nothing.
+  const bare = new Map([['/home/t/.cache/siui/proj/save-points.json', '{"mode": "everything"}']])
+  const other = engine(bare, { HOME: '/home/t' })
+  await carryOver(other, await boardPaths(other, ROOT))
+  expect([...bare.keys()]).toEqual(['/home/t/.cache/siui/proj/save-points.json'])
 })

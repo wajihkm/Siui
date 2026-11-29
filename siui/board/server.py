@@ -344,6 +344,7 @@ class Board:
         self.last_record = None  # the text of the last record that parsed, for a poll that lands on a half-written file
         self.record_missing_since = None  # when the record file vanished, for the grace that covers a git reset
         self.record_bad_since = None  # since when the record file is there and cannot be read
+        self.chat_cut = False  # whether the chat log holds older turns than the state carries
         self._git_identity = None  # the -c identity options, found once
         os.makedirs(self.run, exist_ok=True)
         self.key = start_key(self.path("key")) if serving else ""
@@ -732,13 +733,16 @@ class Board:
         return found
 
     def chat_turns(self, limit=400):
-        """The last `limit` turns of the chat log, oldest first."""
+        """The last `limit` turns of the chat log, oldest first. `self.chat_cut` says whether older turns exist that
+        are not among them: the log is longer, or was rolled into a dated archive."""
         path = os.path.join(self.root, self.chat)
+        self.chat_cut = False
         try:
             with open(path, encoding="utf-8", errors="replace") as handle:
                 lines = handle.readlines()
         except OSError:
             return []
+        self.chat_cut = len(lines) > limit or len(self.chat_files()) > 1
         turns = []
         for line in lines[-limit:]:
             try:
@@ -927,6 +931,7 @@ class Board:
             "files": self.files_of(record) if isinstance(record, dict) else {},
             "card": card if isinstance(card, dict) and card.get("id") else None,
             "chat": self.chat_turns(),
+            "chatCut": self.chat_cut,
             "packs": self.packs(),
             "universes": self.universes(),
             "config": config if isinstance(config, dict) else {},
@@ -946,6 +951,9 @@ class Board:
         shown = read_json(self.path("card.json"), None)
         if not isinstance(shown, dict) or shown.get("id") != card_id:
             return {"ok": False, "error": "that card is no longer waiting; it was answered or taken back in the chat"}
+        # A card the chat's dialog holds is only shown here: nothing reads the inbox for it.
+        if shown.get("inChat") is True:
+            return {"ok": False, "error": "this card is being answered in the chat"}
         write_json(self.path("inbox-answer.json"), {"id": card_id, "answer": answer, "dismiss": dismiss, "at": time.time()})
         return {"ok": True}
 

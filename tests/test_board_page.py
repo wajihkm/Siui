@@ -608,6 +608,9 @@ class Behaviour(unittest.TestCase):
 
     def test_keys_title_toast_turns_and_output(self):
         state = self.honest()
+        # The decisions of world 2 were answered just before the turn that built them ended, as in a real session.
+        for one in state["record"]["runs"][1]["decisions"]:
+            one["at"] = "2026-10-09T09:20:00.000Z"
         # A turn whose one line is far too long to be prose, full of what the markdown patterns look for.
         state["chat"].append({"at": "2026-10-09T09:35:00.000Z", "world": 2, "level": "2-1", "user": "a long one", "assistant": "[a *b _c `d " * 20000})
         seen, board = walk_page(BROWSER, state, self.classic(), budget=30000, driver=BEHAVE_DRIVER)
@@ -622,21 +625,51 @@ class Behaviour(unittest.TestCase):
         self.assertTrue(seen["table"], "the turn opened did not draw its markdown")
         self.assertTrue(seen["longDrawn"])
         self.assertLess(seen["longMs"], 1500, "a very long line is slow to draw")
-        # A decision's output is the turn that followed it on its stage.
+        # A decision's output is the turn it was answered in: the first that ended after the answer.
         self.assertEqual(seen["outputAsked"], "go on")
         self.assertIn("Done.", seen["output"])
         # The key pressed behind the dialog answered nothing; the one pressed with the card in view did.
         answers = [body.get("answer") for path, body in board.posts if path == "/answer"]
         self.assertEqual(answers, ["Eight"], "a number key answered a card behind an open dialog, or not at all")
 
-    def test_output_that_left_the_log_is_said_so_not_replaced_by_other_work(self):
+    def output_with(self, chat, cut):
+        """What the Output of the decision 2-1/timeout (answered 2026-10-05 09:31) shows with this chat log."""
         state = self.honest()
-        state["chat"] = [{"at": "2026-10-20T10:00:00.000Z", "world": 1, "level": "1-2", "user": "later", "assistant": "Other work entirely."}]
+        state["chat"], state["chatCut"] = chat, cut
         seen, _ = walk_page(BROWSER, state, self.classic(), budget=30000, driver=BEHAVE_DRIVER.replace(
             "const turns = [...document.querySelectorAll('#panel details.turn')];", "const turns = [{ querySelector: () => ({ textContent: 'go on' }), set open(v) {} }];").replace(
             "out.table = !!table.querySelector('.ai table');", "out.table = null;"))
-        self.assertIn("no longer in the log", seen["output"], seen)
-        self.assertNotIn("Other work", seen["output"])
+        return seen["output"]
+
+    def test_a_decisions_output_is_its_own_turn_or_the_page_says_why_there_is_none(self):
+        later = [{"at": "2026-10-20T10:00:00.000Z", "world": 1, "level": "1-2", "user": "later", "assistant": "Other work entirely."}]
+        # The log was cut and starts long after the answer: its turn left the log.
+        self.assertIn("no longer in the log", self.output_with(later, True))
+        # The log is whole and holds no turn near the answer: none was logged. Never other work in its place.
+        shown = self.output_with(later, False)
+        self.assertIn("No chat output logged", shown)
+        self.assertNotIn("Other work", shown)
+        # The oldest turn there is, ended a quarter of an hour after the answer and stamped with the stage the turn
+        # reached, not the decision's: it is the turn the decision was answered in, cut log or not.
+        own = [{"at": "2026-10-05T09:45:00.000Z", "world": 2, "level": "2-2", "user": "apply it", "assistant": "Applied the timeout."}]
+        for cut in (True, False):
+            self.assertIn("Applied the timeout.", self.output_with(own, cut), cut)
+
+    def test_a_card_the_chat_holds_is_shown_and_takes_no_answer(self):
+        state = self.honest()
+        state["card"]["inChat"] = True
+        seen, board = walk_page(BROWSER, state, self.classic(), budget=20000, driver="(async () => {" + LEAVE + """
+          for (let i = 0; i < 60 && !document.querySelector('#card .option'); i += 1) await sleep(100);
+          await sleep(500);
+          const options = [...document.querySelectorAll('#card .option')];
+          options[0].click();
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+          await sleep(300);
+          leave({ options: options.length, off: options.every(b => b.disabled), line: (document.querySelector('#card .waitline') || {}).textContent || '' });
+        })();""")
+        self.assertEqual((seen["options"], seen["off"]), (2, True), seen)
+        self.assertIn("answered in the chat", seen["line"])
+        self.assertEqual([body for path, body in board.posts if path == "/answer"], [])
 
     def test_a_server_that_answers_wrongly_is_not_called_gone(self):
         seen, _ = walk_page(BROWSER, ["not", "a", "state"], self.classic(), budget=20000, driver=ERROR_DRIVER)

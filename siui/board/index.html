@@ -2186,7 +2186,7 @@
       e.preventDefault(); e.stopPropagation();
       const [level, id] = b.dataset.output.split('/');
       const d = (run.decisions || []).find(x => x.level === level && x.id === id);
-      if (d) showOutput(d.title, outputOf(d, run));
+      if (d) showOutput(d.title, outputOf(d));
     }));
     el.querySelectorAll('button[data-queue]').forEach(b => b.addEventListener('click', async () => {
       const [level, id] = b.dataset.queue.split('/');
@@ -2429,22 +2429,21 @@
   }
   /**
    * The chat turns that followed a decision, as its output: the turn it was answered in (the first that ended after
-   * it) and up to two more that ended before the next decision was answered. `gone` when the log, which keeps the
-   * latest turns only, no longer reaches back to the decision: the turns after it are then other work, not shown.
+   * it) and up to two more that ended before the next decision was answered.
+   *
+   * A turn carries the stage reached at its end, not the stage of each answer in it, so it cannot be matched to a
+   * decision by its stage; time is what tells. The turn a decision was answered in ends within hours of the answer.
+   * One that ended later is other work: the decision's own turn was never logged (the mode was off), or it left the
+   * log, which the server says (`chatCut`: older turns exist than the ones it sent). Then nothing is shown, and
+   * `gone` says which of the two it is.
    */
-  function outputOf(d, run) {
+  function outputOf(d) {
     const at = Date.parse(d.at), time = t => Date.parse(t.at);
     const log = [...((state && state.chat) || [])].sort((a, b) => time(a) - time(b));
     const after = log.filter(t => time(t) >= at - 1000);
     const first = after[0];
-    if (!first) return { turns: [], gone: log.length > 0 && time(log[0]) > at };
-    // The first turn left in the log is this decision's own only when the log starts before the decision, or that
-    // turn was logged on the decision's stage.
-    const onItsStage = first.level === d.level && (!run || first.world === null || first.world === run.world);
-    if (first === log[0] && time(first) > at + 1000 && !onItsStage) return { turns: [], gone: true };
-    // A turn that ended many hours after the answer, on another stage, is not the turn it was answered in: that
-    // one was never logged (the mode was off, or the session ended first).
-    if (!onItsStage && time(first) - at > 6 * 3600 * 1000) return { turns: [], gone: false };
+    if (!first) return { turns: [], gone: false };
+    if (time(first) - at > 6 * 3600 * 1000) return { turns: [], gone: !!state.chatCut && first === log[0] };
     const answered = [];
     ((state.record && state.record.runs) || []).forEach(r => (r.decisions || []).forEach(x => { const t = Date.parse(x.at); if (t > time(first)) answered.push(t); }));
     const next = answered.length ? Math.min(...answered) : Infinity;
@@ -2647,7 +2646,9 @@
     // Words typed as an own answer stay when the same card is drawn again (a resize, a switch).
     const typed = $('otherText') && cardDrawn === (card && card.id) ? { text: $('otherText').value, focus: document.activeElement === $('otherText') } : null;
     cardDrawn = card ? card.id : '';
-    const inChat = !!(state && state.chatFirst);
+    // The chat's dialog holds the card: under the switch "cards in the chat", or because the dialog took it (the page
+    // was away, or the switch was pressed while it waited). The board shows it then and takes no answer for it.
+    const inChat = !!(state && state.chatFirst) || !!(card && card.inChat);
     const backBtn = '<div class="tools"><span class="spacer"></span><button class="small" data-back title="Take the last answer back and see its card again; the same as /game back in the chat">↶ Back</button></div>';
     const wireBack = () => el.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', async () => {
       if (!(await ask('Take the last answer back? Its card comes again in the chat or here.', { ok: 'Take it back' }))) return;
@@ -2693,7 +2694,7 @@
     };
     // Cards in the chat: the page shows the card but its controls are off; the chat takes the answer.
     const dis = inChat ? ' disabled' : '';
-    let html = `<h2>${esc(Wc('card'))}</h2><div class="waitline"><span class="dot"></span>${inChat ? `This ${esc(w('card'))} is answered in the chat (⌨ in the bar brings it here)` : esc(say('waiting', 'Waiting for your answer'))}</div>`;
+    let html = `<h2>${esc(Wc('card'))}</h2><div class="waitline"><span class="dot"></span>${inChat ? `This ${esc(w('card'))} is answered in the chat${state && state.chatFirst ? ' (⌨ in the bar brings the next ones here)' : ''}` : esc(say('waiting', 'Waiting for your answer'))}</div>`;
     if (card.autoUntil) {
       const left = Math.max(0, Math.ceil((card.autoUntil - Date.now()) / 1000));
       html += `<div class="autoline"><svg width="26" height="26" viewBox="0 0 26 26"><circle cx="13" cy="13" r="10" fill="none" stroke="var(--line)" stroke-width="3"/><circle class="ring" cx="13" cy="13" r="10" fill="none" stroke="var(--accent)" stroke-width="3" pathLength="1" stroke-dasharray="1" stroke-dashoffset="0" transform="rotate(-90 13 13)" style="animation: draw-out ${left}s linear forwards"/></svg><span>Auto-pilot takes <b>${esc(card.recommended || '')}</b> in <b class="left">${left}</b> s · click an option to answer yourself</span><span class="spacer"></span><button class="small" data-autostop>Stop auto-pilot</button></div>`;
@@ -2930,6 +2931,7 @@
       ['levelTitle', 'explain', 'recommended', 'remaining', 'note', 'pack', 'question'].forEach(k => opt(c, k, str));
       if (!['bug', 'feature', 'problem', 'check'].includes(c.mark)) delete c.mark;
       if (c.autoUntil !== undefined) { if (typeof c.autoUntil !== 'number' || !Number.isFinite(c.autoUntil)) delete c.autoUntil; }
+      flags(c, ['inChat']);
       if (c.full !== undefined) { const full = {}; Object.keys(obj(c.full)).forEach(k => { full[k] = str(c.full[k]); }); c.full = full; }
       return c;
     };
@@ -2937,6 +2939,7 @@
     d.root = str(d.root); d.project = str(d.project) || 'project';
     d.record = obj(d.record);
     d.recordTrouble = d.recordTrouble === true;
+    d.chatCut = d.chatCut === true;
     d.record.runs = list(d.record.runs).map(run);
     // A mark of a kind the page has no drawing for is left out: the kinds are its own six, by their own keys.
     d.record.events = list(d.record.events).map(mark).filter(e => e.id && Object.keys(KINDS).includes(e.kind));

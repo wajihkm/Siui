@@ -8,7 +8,10 @@ Exits 4 when the page stops polling (its liveness mark goes stale: the card goes
 back to the chat), 6 when the person switches cards to the chat on the page, 3
 when the wait runs out (the plugin runs it again), 2 on a bad argument. With a
 fourth argument "auto" it is auto-pilot's countdown: it ends 5 when auto-pilot is
-switched off, and ignores a dead page.
+switched off, and ignores a dead page. A fifth names the beat file of the session
+whose card this is (`session-<id>` in the run folder): the wait renews it, so
+other sessions of the project see whose card is on the board for as long as it
+waits.
 
 A machine that slept wakes with a stale mark: the page has not polled yet. So
 after a gap in this program's own loop the mark is given a moment before it is
@@ -26,7 +29,27 @@ GAP_SECONDS = 5  # a loop that took this long was not running: the machine slept
 GRACE_SECONDS = 20  # how long the page has to poll again after such a gap
 
 
-USAGE = "usage: wait.py <run folder> <card id> [seconds] [auto]"
+USAGE = "usage: wait.py <run folder> <card id> [seconds] [auto|board] [beat file]"
+BEAT_SECONDS = 20
+
+
+def beat_path(run, given):
+    """The beat file to renew: one of the run folder's own `session-` files, or nothing."""
+    if not given:
+        return None
+    path = os.path.abspath(given)
+    if os.path.dirname(path) != os.path.abspath(run) or not os.path.basename(path).startswith("session-"):
+        return None
+    return path
+
+
+def renew(path):
+    try:
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(str(int(time.time() * 1000)))
+    except OSError:
+        pass
+
 
 
 def main():
@@ -42,6 +65,8 @@ def main():
         print(f"{USAGE}\nseconds must be a number of seconds, not {sys.argv[3]!r}", file=sys.stderr)
         sys.exit(2)
     watching_auto = len(sys.argv) > 4 and sys.argv[4] == "auto"
+    beat = beat_path(run, sys.argv[5] if len(sys.argv) > 5 else "")
+    last_beat = 0.0
     inbox = os.path.join(run, "inbox-answer.json")
     alive = os.path.join(run, "alive")
     auto = os.path.join(run, "auto.json")
@@ -49,12 +74,18 @@ def main():
     deadline = time.time() + seconds
     last_turn, judged_from = time.time(), 0.0
 
-    while time.time() < deadline:
+    while True:
+        # The gap first: a sleep longer than what was left of the wait must not end it before the page had its moment.
         now = time.time()
         if now - last_turn > GAP_SECONDS:
             judged_from = now + GRACE_SECONDS
             deadline += now - last_turn  # the time asleep is not the wait's
         last_turn = now
+        if now >= deadline:
+            break
+        if beat and now - last_beat >= BEAT_SECONDS:
+            renew(beat)
+            last_beat = now
         try:
             with open(inbox, encoding="utf-8") as handle:
                 found = json.load(handle)

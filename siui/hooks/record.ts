@@ -44,9 +44,11 @@ export type GameRun = {
   /** The stages forked, by level: two roads each, a and b, one on disk until the castle merges. */
   roads?: Record<string, RunFork>
   /**
-   * The answer to the world's review card, the boss: `done` closes the world
+   * The answer that applied the world on its review card, the boss (the
+   * card's first option, or the one it recommended): `done` closes the world
    * only after one, so a world half answered is not closed by a call made too
-   * soon. A card answered after it takes it away: the review comes again.
+   * soon. Any other answer to the boss, or a card answered after it, takes it
+   * away: the review comes again.
    */
   boss?: { level: string; answer: string; at: string }
 }

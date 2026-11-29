@@ -19,7 +19,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hostile  # noqa: E402
-from test_board_server import SERVER, Running  # noqa: E402
+from test_board_server import LAUNCH, SERVER, Running  # noqa: E402
 
 WAIT = os.path.join(os.path.abspath(hostile.BOARD), "wait.py")
 
@@ -70,6 +70,13 @@ class Answers(unittest.TestCase):
         self.assertEqual((self.inbox()["id"], self.inbox()["answer"]), ("stack", "Yes"))
         self.assertEqual(self.board.call("POST", "/answer", {"id": "stack", "dismiss": True})[1], {"ok": True})
         self.assertTrue(self.inbox()["dismiss"])
+        # A card the chat's dialog holds is only shown on the board: nothing reads the inbox for it.
+        os.remove(os.path.join(self.board.run, "inbox-answer.json"))
+        self.show({"id": "stack", "title": "The stack", "owner": "a-session", "inChat": True})
+        _, answer, _ = self.board.call("POST", "/answer", {"id": "stack", "answer": "Yes"})
+        self.assertEqual(answer.get("ok"), False, answer)
+        self.assertIn("in the chat", answer["error"])
+        self.assertIsNone(self.inbox())
         # A card file that is no card.
         for odd in ("[1]", "not json", '"text"'):
             with open(os.path.join(self.board.run, "card.json"), "w", encoding="utf-8") as handle:
@@ -100,6 +107,18 @@ class OddFiles(unittest.TestCase):
             self.assertEqual([one["user"] for one in state["chat"]][-1], "second")
             self.assertEqual(len(state["chat"]), 2)
             self.assertEqual(board.call("GET", "/head")[0], 200)
+            # The log is whole: nothing older exists than what the state carries.
+            self.assertIs(state["chatCut"], False)
+            # Rolled into a dated archive, or longer than the state carries: older turns exist.
+            with open(os.path.join(board.root, ".claude", "chat-log-2026-10.jsonl"), "w", encoding="utf-8") as handle:
+                handle.write('{"at": "2026-10-01T09:00:00.000Z", "user": "older", "assistant": "ok"}\n')
+            self.assertIs(board.call("GET", "/state")[1]["chatCut"], True)
+            os.remove(os.path.join(board.root, ".claude", "chat-log-2026-10.jsonl"))
+            with open(os.path.join(board.root, ".claude", "chat-log.jsonl"), "w", encoding="utf-8") as handle:
+                for n in range(450):
+                    handle.write(json.dumps({"at": f"2026-11-29T09:{n // 60:02d}:{n % 60:02d}.000Z", "user": f"turn {n}", "assistant": "ok"}) + "\n")
+            _, state, _ = board.call("GET", "/state")
+            self.assertEqual((len(state["chat"]), state["chatCut"], state["chat"][0]["user"]), (400, True, "turn 50"))
         finally:
             board.close()
 
@@ -223,6 +242,53 @@ class Waiting(unittest.TestCase):
             if waiting.poll() is None:
                 waiting.kill()
             waiting.stdout.close()
+
+    @unittest.skipUnless(hasattr(signal, "SIGSTOP"), "no way to pause a program here")
+    def test_a_sleep_longer_than_what_was_left_of_the_wait_keeps_the_card_too(self):
+        """Nearly every real sleep outlasts the wait's remaining time. The wait must see the gap before it looks at
+        its clock, or it ends at once and its successor finds the stale mark."""
+        waiting = subprocess.Popen([sys.executable, "-I", WAIT, self.run_folder, "stack", "3"], stdout=subprocess.PIPE, text=True)
+        try:
+            time.sleep(0.6)
+            os.kill(waiting.pid, signal.SIGSTOP)
+            time.sleep(6.5)
+            self.touch("alive", age=3600)
+            os.kill(waiting.pid, signal.SIGCONT)
+            time.sleep(1.2)
+            self.assertIsNone(waiting.poll(), "the wait ended the moment the machine woke")
+            self.touch("alive")
+            self.write("inbox-answer.json", {"id": "stack", "answer": "Yes"})
+            out, _ = waiting.communicate(timeout=10)
+            self.assertEqual((waiting.returncode, json.loads(out)), (0, {"answer": "Yes"}))
+        finally:
+            if waiting.poll() is None:
+                waiting.kill()
+            waiting.stdout.close()
+
+    def test_the_wait_renews_its_sessions_beat_and_no_other_file(self):
+        beat = os.path.join(self.run_folder, "session-abc")
+        self.assertEqual(self.wait("board", beat, seconds="0.4").returncode, 3)
+        self.assertTrue(os.path.exists(beat))
+        self.assertLess(time.time() - os.path.getmtime(beat), 5)
+        # A path that is not one of the run folder's own beat files is left alone.
+        outside = tempfile.mkdtemp(prefix="siui-test-elsewhere-")
+        try:
+            for path in (os.path.join(outside, "session-abc"), os.path.join(self.run_folder, "key"), os.path.join(self.run_folder, "..", "session-x")):
+                self.assertEqual(self.wait("board", path, seconds="0.3").returncode, 3)
+                self.assertFalse(os.path.exists(path), path)
+        finally:
+            shutil.rmtree(outside, ignore_errors=True)
+
+    def test_the_launcher_clears_the_beats_of_sessions_long_gone(self):
+        self.touch("session-old", age=2 * 86400)
+        self.touch("session-fresh", age=60)
+        self.touch("heartbeat", age=2 * 86400)
+        done = subprocess.run([sys.executable, "-I", LAUNCH, "folder", self.run_folder], capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        left = sorted(os.listdir(self.run_folder))
+        self.assertNotIn("session-old", left)
+        self.assertIn("session-fresh", left)
+        self.assertIn("heartbeat", left)
 
     @unittest.skipUnless(hasattr(signal, "SIGSTOP"), "no way to pause a program here")
     def test_a_page_that_stays_away_after_the_sleep_still_ends_the_wait(self):

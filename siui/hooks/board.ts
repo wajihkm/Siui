@@ -58,7 +58,9 @@ export async function boardPaths($: EngineInterface, root: string): Promise<Boar
   // The readable part alone is not the project's own: every letter outside A-Z and the digits is a dash in it, so
   // two folders named in Arabic or Cyrillic read the same, as do `a/b-c` and `a-b/c`, and a long path keeps only
   // its end. A mark of the whole path follows it, and each project has cards, answers and a key of its own.
-  const run = `${base}/${slug.slice(-60)}-${markOf(normalise(root))}`
+  // On Windows a path is one folder whatever the case of its letters: the mark is of its lower-case spelling there.
+  const spelled = normalise(root)
+  const run = `${base}/${slug.slice(-60)}-${markOf(/^[a-z]:|^\/\//.test(spelled) ? spelled.toLowerCase() : spelled)}`
 
   return {
     run,
@@ -93,21 +95,32 @@ export function markOf(text: string): string {
 }
 
 /**
- * Brings over what the person answered once in the run folder's old place
- * (how save points treat new files), so a new name for the folder asks them
- * nothing again. Only when the new place has no answer yet.
+ * Brings over what the person chose once in the run folder's old place: how
+ * save points treat new files, and whether cards stay in the chat. A new
+ * name for the folder then asks them nothing again and changes no switch.
+ * Each only when the new place has none yet.
  */
 export async function carryOver($: EngineInterface, paths: BoardPaths): Promise<void> {
+  if (paths.legacy === paths.run) return
   try {
-    if (paths.legacy === paths.run || (await $.fs.exists(paths.saveMode))) return
     const old = `${paths.legacy}/save-points.json`
-    if (!(await $.fs.exists(old))) return
-    const mode = (JSON.parse(await $.fs.read(old)) as { mode?: unknown }).mode
-    if ((mode === 'all' || mode === 'tracked') && (await launch($, ['folder', paths.run])).exitCode === 0) {
-      await $.fs.write(paths.saveMode, `${JSON.stringify({ mode, at: Date.now() })}\n`)
+    if (!(await $.fs.exists(paths.saveMode)) && (await $.fs.exists(old))) {
+      const mode = (JSON.parse(await $.fs.read(old)) as { mode?: unknown }).mode
+      if ((mode === 'all' || mode === 'tracked') && (await launch($, ['folder', paths.run])).exitCode === 0) {
+        await $.fs.write(paths.saveMode, `${JSON.stringify({ mode, at: Date.now() })}\n`)
+      }
     }
   } catch {
     // nothing to bring over: the question is asked again
+  }
+  try {
+    const old = `${paths.legacy}/chat-first.json`
+    if (!(await $.fs.exists(paths.chatFirst)) && (await $.fs.exists(old))) {
+      const on = (JSON.parse(await $.fs.read(old)) as { on?: unknown }).on === true
+      if (on && (await launch($, ['folder', paths.run])).exitCode === 0) await $.fs.write(paths.chatFirst, `${JSON.stringify({ on, at: Date.now() })}\n`)
+    }
+  } catch {
+    // the switch starts off, as in a new project
   }
 }
 
@@ -389,7 +402,8 @@ export async function isAnothersCard($: EngineInterface, paths: BoardPaths): Pro
   try {
     const { mtimeMs } = await $.fs.stat(beatFile(paths, owner))
 
-    return (await $.clock.now()) - mtimeMs < 90_000
+    // The beat is renewed every thirty seconds by the session's timers, every twenty by its wait on the board.
+    return (await $.clock.now()) - mtimeMs < 60_000
   } catch {
     return false
   }
@@ -404,15 +418,37 @@ function beatFile(paths: BoardPaths, session: string): string {
   return `${paths.run}/session-${session.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80) || 'unnamed'}`
 }
 
+/** Renews this session's own beat: it is at work with the board now. */
+async function ownBeat($: EngineInterface, paths: BoardPaths): Promise<void> {
+  try {
+    const mine = await sessionId($)
+    if (mine !== '') await $.fs.write(beatFile(paths, mine), String(Date.now()))
+  } catch {
+    // no run folder yet
+  }
+}
+
 /** Renews the heartbeat the server lives by, and this session's own beat. */
 export async function beat($: EngineInterface, paths: BoardPaths): Promise<void> {
   try {
-    const now = String(Date.now())
-    await $.fs.write(paths.heartbeat, now)
-    const mine = await sessionId($)
-    if (mine !== '') await $.fs.write(beatFile(paths, mine), now)
+    await $.fs.write(paths.heartbeat, String(Date.now()))
   } catch {
     // no run folder yet: the board is not on
+  }
+  await ownBeat($, paths)
+}
+
+/**
+ * A session that ends takes its own card off the board and its beat with it,
+ * so the next session of the project finds nothing of it to step around.
+ */
+export async function leaveBoard($: EngineInterface, paths: BoardPaths): Promise<void> {
+  try {
+    await publishCard($, paths, null)
+    const mine = await sessionId($)
+    if (mine !== '') await launch($, ['remove', beatFile(paths, mine)], 5_000)
+  } catch {
+    // the board is a mirror
   }
 }
 
@@ -429,6 +465,8 @@ export async function publishCard($: EngineInterface, paths: BoardPaths, card: G
     if (owner !== '' && owner !== mine) return
   }
   await $.fs.write(paths.card, `${JSON.stringify(card ? { ...card, owner: mine } : {})}\n`)
+  // A card up is this session at work with the board, whether or not its timers run (they start with /siui board).
+  if (card) await ownBeat($, paths)
 }
 
 /**
@@ -456,7 +494,8 @@ export async function waitOnBoard($: EngineInterface, paths: BoardPaths, cardId:
   for (let round = 0; round < 24; round += 1) {
     let ran
     try {
-      ran = await $.process.run([...command, '-I', script, paths.run, cardId, WAIT_SECONDS], { timeoutMs: 600_000 })
+      // The wait renews this session's beat for as long as it runs: the card on the board is its own.
+      ran = await $.process.run([...command, '-I', script, paths.run, cardId, WAIT_SECONDS, 'board', beatFile(paths, await sessionId($))], { timeoutMs: 600_000 })
     } catch {
       return undefined
     }
