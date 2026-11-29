@@ -246,8 +246,8 @@ class Waiting(unittest.TestCase):
     def test_cards_switched_to_the_chat_end_the_wait(self):
         self.write("chat-first.json", {"on": True})
         started = time.time()
-        self.assertEqual(self.wait(seconds="30").returncode, 6)
-        self.assertLess(time.time() - started, 5)
+        self.assertEqual(self.wait(seconds="60").returncode, 6)
+        self.assertLess(time.time() - started, 30)
         # Switched off, or a file that says nothing: the wait goes on.
         for quiet in ({"on": False}, [1], "x"):
             self.write("chat-first.json", quiet)

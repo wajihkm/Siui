@@ -303,8 +303,18 @@ class Writing(unittest.TestCase):
         mine["runs"][0]["decisions"].append(decision("1-2", "deploy"))
         back = copy.deepcopy(base)
         find(back, "1-1", "name")["note"] = "came back with this"
-        threading.Timer(0.15, lambda: self.on_disk(back)).start()
-        recordfile.put(self.path, base, mine, self.lock)
+        # The file comes back while the write waits for it: at the first of its pauses, not after a time of the
+        # test's own, which a slow machine would stretch past the wait.
+        pauses = []
+
+        def comes_back(seconds):
+            pauses.append(seconds)
+            if len(pauses) == 1:
+                self.on_disk(back)
+
+        with mock.patch.object(recordfile.time, "sleep", comes_back):
+            recordfile.put(self.path, base, mine, self.lock)
+        self.assertEqual(len(pauses), 1, "the write did not wait for the file, or went on waiting once it was back")
         after = json.loads(self.held())
         self.assertEqual(find(after, "1-1", "name").get("note"), "came back with this")
         self.assertIsNotNone(find(after, "1-2", "deploy"))
@@ -479,12 +489,13 @@ class BesideTheServer(unittest.TestCase):
                 "with recordfile.locked(sys.argv[2]):\n    print('held', flush=True); time.sleep(float(sys.argv[3]))\n")
         lock = os.path.join(self.board.run, "record.lock")
         # Held for a moment: the board's change waits and lands.
-        holder = subprocess.Popen([sys.executable, "-I", "-c", hold, os.path.abspath(hostile.BOARD), lock, "0.6"], stdout=subprocess.PIPE, text=True)
+        # Three seconds, of which the call must meet at least one: room for a slow machine between the two lines.
+        holder = subprocess.Popen([sys.executable, "-I", "-c", hold, os.path.abspath(hostile.BOARD), lock, "3"], stdout=subprocess.PIPE, text=True)
         self.assertEqual(holder.stdout.readline().strip(), "held")
         started = time.monotonic()
         _, answer, _ = self.board.call("POST", "/note", {"level": "1-1", "id": "name", "note": "waited"})
         self.assertEqual(answer.get("ok"), True, answer)
-        self.assertGreaterEqual(time.monotonic() - started, 0.3)
+        self.assertGreaterEqual(time.monotonic() - started, 1.0)
         holder.wait()
         holder.stdout.close()
         # Held for too long: the board changes nothing and says why.

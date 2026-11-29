@@ -77,7 +77,8 @@
     // A world of the record first: the walk above ends on whatever tile came last, and a planned pack has no save point.
     const real = [...document.querySelectorAll('#roadmap .tile[data-run]')].find(t => !/^pack:/.test(t.dataset.run || ''));
     if (real) { click(real); await sleep(150); }
-    const seen = () => `toast "${(document.getElementById('toast') || {}).textContent || ''}", question open: ${!!document.querySelector('#ask[open]')}, its words "${((document.querySelector('#ask .asktext') || {}).textContent || '').slice(0, 60)}"`.slice(0, 300);
+    // The facts first, the texts last and cut: a text of the test's own is long enough to push the rest out of sight.
+    const seen = () => `question open: ${!!document.querySelector('#ask[open]')}, its words "${((document.querySelector('#ask .asktext') || {}).textContent || '').slice(0, 40)}", toast "${((document.getElementById('toast') || {}).textContent || '').slice(0, 40)}"`;
     const save = [...document.querySelectorAll('[data-checkpoint]')].find(b => !b.disabled);
     out.save = save ? 'pressed' : `no save point button among ${document.querySelectorAll('[data-checkpoint]').length} (${document.querySelectorAll('#roadmap .tile[data-run]').length} tiles)`;
     if (save) {
@@ -87,12 +88,21 @@
       const ok = document.querySelector('#ask[open] [value=ok]');
       out.save = ok ? 'name asked' : `no dialog for the name: ${seen()}`;
       if (ok) {
+        // What follows the name runs when the page hears the dialog close, and the browser sends that word in its
+        // own time: on macOS, without a window, later than any pause this walk could count out on its clock (the
+        // clock here is the browser's test clock, which runs ahead whenever nothing is due). So the close is waited
+        // for as what it is, an event; the page's own listener was added first and has run by then.
+        const closed = new Promise(done => document.getElementById('ask').addEventListener('close', () => done(), { once: true }));
         ok.click();
-        // The server's question comes back in its own time: on a busy machine that is more than a moment.
+        out.save = 'name given, waiting for the dialog to close';
+        note('save point named');
+        await closed;
+        out.save = 'name given, waiting for the question';
+        // The page now asks the server, and the clock waits while a request is out.
         for (let i = 0; i < 60 && !document.querySelector('#ask[open] [data-alt]:not([hidden])'); i += 1) await sleep(100);
         note('save point new files');
         out.asked = !!document.querySelector('#ask[open] [data-alt]:not([hidden])');
-        out.save = out.asked ? 'new files asked' : `no question after the name: ${seen()}, button off: ${save.disabled}, still on the page: ${document.contains(save)}`;
+        out.save = out.asked ? 'new files asked' : `no question after the name: button off: ${save.disabled}, still on the page: ${document.contains(save)}, ${seen()}`;
       }
       closeDialogs();
     }
