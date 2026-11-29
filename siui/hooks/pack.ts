@@ -4,7 +4,7 @@
 
 import type { EngineInterface } from 'claude-code'
 
-import { homeOf, isAbsolute, join, trimEnd } from './paths'
+import { homeOf, isAbsolute, join, trace, trimEnd } from './paths'
 
 export type PlanCard = { id: string; title: string }
 export type PlanLevel = { level: string; title: string; count?: number; cards?: PlanCard[] }
@@ -121,7 +121,9 @@ export async function readPlan(
     if (await $.fs.exists(path)) {
       try {
         return parsePack(await $.fs.read(path))
-      } catch {
+      } catch (error) {
+        trace($, 'reading a pack (the world starts without its plan)', error)
+
         return []
       }
     }

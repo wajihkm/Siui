@@ -4,7 +4,7 @@
 // record, as JSON lines, appended by the `turn.complete` hook while game mode
 // is on, and ignored by git through a `.gitignore` written beside it.
 
-import { join } from './paths'
+import { join, trace } from './paths'
 import type { EngineInterface } from 'claude-code'
 
 export const CHAT_PATH = '.claude/chat-log.jsonl'
@@ -93,8 +93,9 @@ export async function appendChat(
       const earlier = (await $.fs.exists(archive)) ? await $.fs.read(archive) : ''
       await $.fs.write(archive, `${earlier}${earlier !== '' && !earlier.endsWith('\n') ? '\n' : ''}${had}`)
       had = ''
-    } catch {
+    } catch (error) {
       // the roll failed: the live file keeps growing until the next try
+      trace($, 'rolling the chat log', error)
     }
   }
   await $.fs.write(path, `${had}${had !== '' && !had.endsWith('\n') ? '\n' : ''}${line}\n`)

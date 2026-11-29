@@ -41,7 +41,7 @@ import type { RunFork, SaveMode } from './checkpoint'
 import { MARKS, kindOf } from './marks'
 import { defaultConfig, readConfig } from './config'
 import { setWords } from './words'
-import { homeOf, launch } from './paths'
+import { homeOf, launch, trace } from './paths'
 import { claimPending, clearCostTarget, resetCost, setCostTarget, settleCost } from './cost'
 import type { GameConfig } from './config'
 import { CARD_DESCRIPTION, CARD_SCHEMA, cut, headerOf, isLevel, normaliseCard, statusLine } from './input'
@@ -854,8 +854,9 @@ export const register: Register = on => {
             latest.built = true
             await writeRecord($, root, record, config.record)
           }
-        } catch {
+        } catch (error) {
           // a record that cannot be read or written now: the mark is upkeep, and the next answer says what is wrong
+          trace($, 'marking the last decision built', error)
         }
       }
       turnHadWork = false
@@ -867,8 +868,9 @@ export const register: Register = on => {
           const costs = await readRecord($, root, config.record)
           if (await settleCost($, costs, true)) await writeRecord($, root, costs, config.record)
         }
-      } catch {
+      } catch (error) {
         // the cost is a mirror of the session's ledger; a missed reading is caught up at the next
+        trace($, "adding the turn's cost", error)
       }
       // Subagents still at work keep the board on "working" after the main turn ends.
       const running = agentsRunning()
@@ -956,6 +958,8 @@ export const register: Register = on => {
       context: ['Recorded as a chat decision. Go on; no text about the record is needed.'],
     }
     } catch (error) {
+      trace($, 'the note tool', error)
+
       return { result: JSON.stringify({ recorded: false, error: recordTrouble(error) || 'the note failed' }) }
     }
   }).catch(($, e, next) =>
@@ -991,6 +995,8 @@ export const register: Register = on => {
 
     return { deny: 'fork: action must be fork, road or merge' }
     } catch (error) {
+      trace($, 'the fork tool', error)
+
       return { result: JSON.stringify({ ok: false, error: recordTrouble(error) || 'the fork tool failed' }) }
     }
   }).catch(($, e, next) => (next.called ? next(e) : { result: JSON.stringify({ ok: false, error: recordTrouble(next.error) || 'the fork tool failed' }) }))
@@ -1067,6 +1073,8 @@ export const register: Register = on => {
       context: ['Dropped on the map. Go on; no text about it is needed.'],
     }
     } catch (error) {
+      trace($, 'the event tool', error)
+
       return { result: JSON.stringify({ recorded: false, error: recordTrouble(error) || 'the event failed' }) }
     }
   }).catch(($, e, next) =>
@@ -1259,9 +1267,15 @@ export const register: Register = on => {
       }
     }
 
-    await update($, card, () => null)
-    await publishCard($, paths, null)
-    await writeStatus($, paths, 'working', 'thinking')
+    // From here the person has answered, and nothing that fails may lose that: the card comes down as far as it
+    // can, the record takes the answer if it can, and the answer goes back to the assistant either way.
+    try {
+      await update($, card, () => null)
+      await publishCard($, paths, null)
+      await writeStatus($, paths, 'working', 'thinking')
+    } catch (error) {
+      trace($, 'taking the answered card down', error)
+    }
     const isOther = !labels.includes(answer)
     // "Stop" ends the turn on an info card (the option the plugin adds) and on the boss, where the protocol gives
     // it that meaning. On a decision card it is an answer like any other ("Retry" or "Stop"), and a typed word is too.
@@ -1348,9 +1362,15 @@ export const register: Register = on => {
       }
     }
     } catch (error) {
-      notRecorded = recordTrouble(error)
-      if (notRecorded === '') throw error
-      $.ui.toast('The answer was not recorded: the decisions file cannot be read or written')
+      // The record's own line when the file is the reason; any other failure in fixed words, with its trace in the
+      // debug log. Thrown on, it would end as "the card could not be shown" and the answer would be gone.
+      trace($, "recording the card's answer", error)
+      notRecorded = recordTrouble(error) || 'The plugin failed while recording it; the decisions file was not changed by this answer, or only in part.'
+      try {
+        $.ui.toast(recordTrouble(error) === '' ? 'The answer was not recorded: the plugin failed while recording it' : 'The answer was not recorded: the decisions file cannot be read or written')
+      } catch {
+        // no toast: the assistant still says it
+      }
     }
 
     const notes = [
@@ -1379,7 +1399,10 @@ export const register: Register = on => {
       }),
       context: [notes.join(' ')],
     }
-    } catch {
+    } catch (error) {
+      // Reached only before an answer was given: once there is one, what follows cannot lose it (see above).
+      trace($, 'the card tool', error)
+
       return cardFailed($)
     }
   }).catch(async ($, e, next) => (next.called ? next(e) : cardFailed($)))
@@ -1456,6 +1479,8 @@ export const register: Register = on => {
       context: ['Append the lines where the pack says, or nowhere when it says nothing. Write no other file.'],
     }
     } catch (error) {
+      trace($, 'the done tool', error)
+
       return { result: JSON.stringify({ lines: [], file: config.record, error: recordTrouble(error) || 'done failed' }) }
     }
   }).catch(($, e, next) =>

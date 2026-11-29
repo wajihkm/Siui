@@ -15,7 +15,7 @@ import { boardPaths } from './board'
 import type { RunFork } from './checkpoint'
 import type { PlanLevel } from './pack'
 import { nextCardOf } from './pack'
-import { baseName, join, launch } from './paths'
+import { baseName, join, launch, trace } from './paths'
 import { words } from './words'
 
 export const RECORD_PATH = '.claude/decisions.json'
@@ -353,7 +353,9 @@ async function handOver($: EngineInterface, root: string, path: string, base: st
     if (said === undefined) void launch($, ['remove', `${name}-base.json`, `${name}-mine.json`])
 
     return said
-  } catch {
+  } catch (error) {
+    trace($, 'handing the record to the launcher', error)
+
     return undefined
   }
 }
