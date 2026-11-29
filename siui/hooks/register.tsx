@@ -31,7 +31,7 @@ import {
 } from './board'
 import { drawCard } from './card'
 import { appendChat } from './chat'
-import { forkRoads, keepOutOfCommits, looksSecret, mergeRoads, newFiles, savePoint, switchRoad } from './checkpoint'
+import { forkRoads, keepOutOfCommits, looksSecret, mergeRoads, newFiles, roadOnDisk, savePoint, switchRoad } from './checkpoint'
 import type { RunFork, SaveMode } from './checkpoint'
 import { MARKS, kindOf } from './marks'
 import { defaultConfig, readConfig } from './config'
@@ -69,6 +69,7 @@ import {
   putEvent,
   routeDecision,
   readRecord,
+  recordTrouble,
   resumeContext,
   statusText,
   summaryLines,
@@ -166,40 +167,37 @@ async function doFork($: EngineInterface, root: string, recordRel: string, level
     commit: made.checkpoint,
     branch: made.base,
   })
-  await writeRecord($, root, record, recordRel)
+  // Git has made the roads and switched to one: the record must follow.
+  await writeRecord($, root, record, recordRel, { must: true })
 
   return { text: `Forked ${level}: roads a and b from checkpoint ${made.checkpoint.slice(0, 7)}; road a (${made.branches.a}) is on disk.`, fork: made }
 }
 
-/** Puts the other road on disk; the records of both roads are joined so each knows the other's answers. */
+/**
+ * Puts the other road on disk. The record is the present's on either road:
+ * git brings the other road's file with its branch, and the record held here
+ * (the newer of the two, since this road was the one worked on) is laid over
+ * it whole, so every answer, mark and note of both roads is in it.
+ */
 async function doRoad($: EngineInterface, root: string, recordRel: string, road: 'a' | 'b', levelGiven = ''): Promise<{ text: string; ok: boolean }> {
   const before = await readRecord($, root, recordRel)
   const run = openRun(before)
   if (!run) return { text: 'No world is open.', ok: false }
   const fork = levelGiven ? run.roads?.[stageOf(levelGiven)] : openFork(run)
   if (!fork || fork.merged !== undefined) return { text: 'No open fork to switch.', ok: false }
-  if (fork.onDisk === road) return { text: `Road ${road} of ${fork.level} is on disk already.`, ok: true }
+  // Where the project stands is git's to say: the person may have checked out something else since the record was written.
+  const here = await roadOnDisk($, root, fork)
+  if (typeof here !== 'string') return { text: `No switch: ${here.error}.`, ok: false }
+  if (here === road && fork.onDisk === road) return { text: `Road ${road} of ${fork.level} is on disk already.`, ok: true }
   const mode = await saveModeFor($, root)
   if (mode === undefined) return { text: `No switch: ${NOT_ASKED}.`, ok: false }
   const switched = await switchRoad($, root, fork, road, mode)
   if ('error' in switched) return { text: `No switch: ${switched.error}.`, ok: false }
-  // The tree now holds the other road's record: join what this road knew into it.
-  const after = await readRecord($, root, recordRel)
-  const target = after.runs.find(one => one.id === run.id)
-  if (target) {
-    for (const one of run.decisions) {
-      if (!target.decisions.some(had => had.level === one.level && had.id === one.id)) target.decisions.push(one)
-    }
-    for (const level of Object.keys(run.levels)) if (target.levels[level] === undefined) target.levels[level] = run.levels[level]
-    target.levelTitles = { ...(run.levelTitles ?? {}), ...(target.levelTitles ?? {}) }
-    target.levelCounts = { ...(run.levelCounts ?? {}), ...(target.levelCounts ?? {}) }
-    target.roads = { ...(run.roads ?? {}), ...(target.roads ?? {}), [fork.level]: { ...fork, onDisk: road } }
-    target.levels[`${fork.level}${road}`] = target.levels[`${fork.level}${road}`] ?? 'open'
-  }
-  for (const one of before.events ?? []) {
-    if (!(after.events ?? []).some(had => had.id === one.id)) putEvent(after, one)
-  }
-  await writeRecord($, root, after, recordRel)
+  // The tree now holds the other road's record; the one held here goes over it whole. Git has acted, so the
+  // record must follow: a refusal here would leave the two out of step.
+  run.roads = { ...(run.roads ?? {}), [fork.level]: { ...fork, onDisk: road } }
+  run.levels[`${fork.level}${road}`] = run.levels[`${fork.level}${road}`] ?? 'open'
+  await writeRecord($, root, before, recordRel, { whole: true, must: true })
 
   return { text: `Road ${road} of ${fork.level} is on disk now (${fork.branches[road]}).`, ok: true }
 }
@@ -216,10 +214,13 @@ async function doMerge($: EngineInterface, root: string, recordRel: string, keep
   const merged = await mergeRoads($, root, fork, keep, mode)
   if ('error' in merged) return { text: `No merge: ${merged.error}.`, ok: false }
   const kept: 'a' | 'b' = keep === 'b' ? 'b' : 'a'
+  // The tree now holds the base with the kept road merged in, and that road's record, which is not the present's
+  // when the project stood on the other road. The record held here goes over it whole, as at a switch; and since
+  // git has acted, the record must follow.
   run.roads = { ...(run.roads ?? {}), [fork.level]: { ...fork, onDisk: kept, merged: keep, tag: merged.tag } }
   run.levels[`${fork.level}${kept}`] = 'done'
   if (keep !== 'both') run.levels[`${fork.level}${kept === 'a' ? 'b' : 'a'}`] = 'done'
-  await writeRecord($, root, record, recordRel)
+  await writeRecord($, root, record, recordRel, { whole: true, must: true })
 
   return { text: `Merged road ${keep === 'both' ? 'a (road b kept as a branch)' : kept} of ${fork.level} into ${fork.base}; the other road is tagged ${merged.tag}.`, ok: true }
 }
@@ -520,11 +521,12 @@ async function runCommand($: EngineInterface, e: { args: string }) {
 
   if (word === 'checkpoint') {
     const title = rest.join(' ').trim() || `Checkpoint ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`
+    // The record first: a save point it cannot be written into would be one the board never shows.
+    const record = await readRecord($, root, config.record)
     const mode = await saveModeFor($, root)
     if (mode === undefined) return { text: `No checkpoint: ${NOT_ASKED}.` }
     const saved = await savePoint($, root, (await boardPaths($, root)).run, config.chatLog, title, mode, 'aside')
     if ('error' in saved) return { text: `No checkpoint: ${saved.error}.` }
-    const record = await readRecord($, root, config.record)
     const run = openRun(record) ?? lastWorldRun(record)
     const where = await read($, progress)
     const levels = run ? Object.keys(run.levels) : []
@@ -589,6 +591,12 @@ async function runCommand($: EngineInterface, e: { args: string }) {
     const record = await readRecord($, root, config.record)
     const run = openRun(record)
     if (!run) return { text: 'No open run to reset.' }
+    // Closed while the project stands on a road of its fork, the world would leave that work on a branch nothing merges.
+    const forked = openFork(run)
+    const road = forked ? await roadOnDisk($, root, forked) : undefined
+    if (forked && typeof road === 'string') {
+      return { text: `The project is on road ${road} of the fork at ${forked.level}. Merge it first (/siui merge a|b|both), or check out your own branch, then reset: closed now, the work would stay on the road's branch.` }
+    }
     ownAsk = true
     let choice = ''
     try {
@@ -610,6 +618,32 @@ async function runCommand($: EngineInterface, e: { args: string }) {
   }
 
   return { text: `Usage: /siui ${USAGE} (also /game). Packs: the plugin's scaffold, or the project's .claude/skills/decision-cards/packs.` }
+}
+/** A card that failed is taken down everywhere it was put up, so none is left waiting for an answer nobody reads. */
+async function cardFailed($: EngineInterface) {
+  await update($, card, () => null)
+  try {
+    const paths = await boardPaths($, await $.session.root())
+    await publishCard($, paths, null)
+    await writeStatus($, paths, 'idle')
+  } catch {
+    // the board is a mirror
+  }
+  $.ui.status(undefined)
+
+  return {
+    result: JSON.stringify({ dismissed: true, error: 'the card failed' }),
+    context: ['The card could not be shown. End the turn with one short line.'],
+  }
+}
+
+/** A command that failed says why in its own line (a record that cannot be read, most often), instead of leaving the failure to the engine's words. */
+async function commandOrWhy($: EngineInterface, e: { args: string }) {
+  try {
+    return await runCommand($, e)
+  } catch (error) {
+    return { text: `siui: ${recordTrouble(error) || (error instanceof Error && error.message !== '' ? error.message : 'the command failed')}` }
+  }
 }
 // The project's configuration, read at the session's start and on `/siui on`; module-level so the
 // command handler, a top-level function, can read it (a hot reload resets it; session.start re-reads).
@@ -788,15 +822,19 @@ export const register: Register = on => {
       }
       // A turn that did work after an answer marks that answer built: the board then offers no queue for it.
       if (isPlaying && turnHadWork && (await read($, card)) === null) {
-        const record = await readRecord($, root, config.record)
-        let latest: GameDecision | undefined
-        for (const run of record.runs) for (const one of run.decisions) {
-          if (one.via === 'chat' || one.via === 'skipped' || one.queued || one.built) continue
-          if (!latest || Date.parse(one.at) > Date.parse(latest.at)) latest = one
-        }
-        if (latest && Date.now() - Date.parse(latest.at) < 60 * 60 * 1000) {
-          latest.built = true
-          await writeRecord($, root, record, config.record)
+        try {
+          const record = await readRecord($, root, config.record)
+          let latest: GameDecision | undefined
+          for (const run of record.runs) for (const one of run.decisions) {
+            if (one.via === 'chat' || one.via === 'skipped' || one.queued || one.built) continue
+            if (!latest || Date.parse(one.at) > Date.parse(latest.at)) latest = one
+          }
+          if (latest && Date.now() - Date.parse(latest.at) < 60 * 60 * 1000) {
+            latest.built = true
+            await writeRecord($, root, record, config.record)
+          }
+        } catch {
+          // a record that cannot be read or written now: the mark is upkeep, and the next answer says what is wrong
         }
       }
       turnHadWork = false
@@ -826,8 +864,14 @@ export const register: Register = on => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
+  // Each of the plugin's own tools answers for its own failure, inside its hook. The engine asks only the plugin's
+  // outermost hook of an event when one beneath it throws (the status hook above, which can only pass the call
+  // on), so a `.catch` on a tool's own registration is never reached: without the try here a tool that failed
+  // would be a call nobody answered.
+
   // A decision the user took in the chat, recorded by the model.
   on('tool.call', { tool: TOOL_NOTE }, async ($, e) => {
+    try {
     const input = e as unknown as Record<string, unknown>
     const title = cut(input.title, 60)
     const answer = cut(input.decision, 240)
@@ -890,13 +934,17 @@ export const register: Register = on => {
       result: JSON.stringify({ recorded: true, level, id: decision.id, ...(markKind ? { onTheMap: markKind } : {}) }),
       context: ['Recorded as a chat decision. Go on; no text about the record is needed.'],
     }
+    } catch (error) {
+      return { result: JSON.stringify({ recorded: false, error: recordTrouble(error) || 'the note failed' }) }
+    }
   }).catch(($, e, next) =>
-    next.called ? next(e) : { result: JSON.stringify({ recorded: false, error: 'the note failed' }) },
+    next.called ? next(e) : { result: JSON.stringify({ recorded: false, error: recordTrouble(next.error) || 'the note failed' }) },
   )
 
   // Something that popped up while building, dropped on the map or marked done.
   // Forks, road switches and merges, asked by the board or decided on a card.
   on('tool.call', { tool: TOOL_FORK }, async ($, e) => {
+    try {
     const input = e as unknown as Record<string, unknown>
     const root = await $.session.root()
     const where = await read($, progress)
@@ -921,9 +969,13 @@ export const register: Register = on => {
     }
 
     return { deny: 'fork: action must be fork, road or merge' }
-  }).catch(($, e, next) => (next.called ? next(e) : { result: JSON.stringify({ ok: false, error: 'the fork tool failed' }) }))
+    } catch (error) {
+      return { result: JSON.stringify({ ok: false, error: recordTrouble(error) || 'the fork tool failed' }) }
+    }
+  }).catch(($, e, next) => (next.called ? next(e) : { result: JSON.stringify({ ok: false, error: recordTrouble(next.error) || 'the fork tool failed' }) }))
 
   on('tool.call', { tool: TOOL_EVENT }, async ($, e) => {
+    try {
     const input = e as unknown as Record<string, unknown>
     const kind = kindOf(input.kind)
     const title = cut(input.title, 60)
@@ -993,8 +1045,11 @@ export const register: Register = on => {
       result: JSON.stringify({ recorded: true, id: event.id, world: event.world, level: event.level, status }),
       context: ['Dropped on the map. Go on; no text about it is needed.'],
     }
+    } catch (error) {
+      return { result: JSON.stringify({ recorded: false, error: recordTrouble(error) || 'the event failed' }) }
+    }
   }).catch(($, e, next) =>
-    next.called ? next(e) : { result: JSON.stringify({ recorded: false, error: 'the event failed' }) },
+    next.called ? next(e) : { result: JSON.stringify({ recorded: false, error: recordTrouble(next.error) || 'the event failed' }) },
   )
 
   // While the mode is on, the model's own AskUserQuestion is closed; the
@@ -1026,6 +1081,7 @@ export const register: Register = on => {
   })
 
   on('tool.call', { tool: TOOL_CARD }, async ($, e) => {
+    try {
     const root = await $.session.root()
     // The configuration is read afresh on every card: the board may have switched the universe meanwhile.
     config = await readConfig($, root)
@@ -1101,7 +1157,7 @@ export const register: Register = on => {
             context: ['The user turned game mode off while this card waited. End the turn with one short line; ask nothing more.'],
           }
         }
-        if (current.kind === 'decision') {
+        if (current.kind === 'decision') try {
           const record = await readRecord($, root, config.record)
           const at = new Date().toISOString()
           // A skipped first card of a world not opened yet is kept nowhere: there is no world to keep it in.
@@ -1109,7 +1165,8 @@ export const register: Register = on => {
             const routed = routeDecision(record, targetOf(root), current.world, current.level, at)
             const run = routed.run
             const level = routed.level
-            const had = run.decisions.find(one => one.level === level && one.id === current.id)
+            // A chat note of the card's name is another decision (it steps aside in addDecision): only a card's own entry counts here.
+            const had = run.decisions.find(one => one.level === level && one.id === current.id && one.via !== 'chat')
             if (!had || had.via === 'skipped') {
               addDecision(run, {
                 level,
@@ -1124,6 +1181,10 @@ export const register: Register = on => {
               await writeRecord($, root, record, config.record)
             }
           }
+        } catch (error) {
+          // The card is let go all the same; that it could not be kept as skipped is said, never hidden.
+          if (recordTrouble(error) === '') throw error
+          $.ui.toast('The skipped card was not recorded: the decisions file cannot be read or written')
         }
 
         return {
@@ -1174,6 +1235,10 @@ export const register: Register = on => {
       ...(isAuto ? { via: 'auto' as const } : {}),
     }
 
+    // An answer is the person's work: when the record cannot take it (its file is unreadable, or held by another
+    // program), the answer still goes to the chat, with the reason, and nothing of the file is overwritten.
+    let notRecorded = ''
+    try {
     if (current.kind === 'decision') {
       const record = await readRecord($, root, config.record)
       // A card that names its pack and a world number not in the record opens that world (the
@@ -1232,10 +1297,17 @@ export const register: Register = on => {
         await writeRecord($, root, record, config.record)
       }
     }
+    } catch (error) {
+      notRecorded = recordTrouble(error)
+      if (notRecorded === '') throw error
+      $.ui.toast('The answer was not recorded: the decisions file cannot be read or written')
+    }
 
     const notes = [
       `Answer to ${current.level}/${current.id}: "${answer}"${isOther ? " (the user's own words)" : isAuto ? ' (auto-pilot took the recommendation)' : ''}.`,
-      'Present the next card now, with no text before it.',
+      notRecorded === ''
+        ? 'Present the next card now, with no text before it.'
+        : `The answer was NOT recorded. ${notRecorded} Tell the user this in one short line and stop: present no further card until they say to go on.`,
     ]
     if (downgraded.length > 0) {
       notes.push(
@@ -1250,31 +1322,20 @@ export const register: Register = on => {
         answer,
         isOther,
         ...(isAuto ? { isAuto: true } : {}),
+        ...(notRecorded === '' ? {} : { recorded: false }),
         sources: decision.sources,
       }),
       context: [notes.join(' ')],
     }
-  }).catch(async ($, e, next) => {
-    await update($, card, () => null)
-    try {
-      const paths = await boardPaths($, await $.session.root())
-      await publishCard($, paths, null)
-      await writeStatus($, paths, 'idle')
     } catch {
-      // the board is a mirror
+      return cardFailed($)
     }
-    $.ui.status(undefined)
-    if (next.called) return next(e)
-
-    return {
-      result: JSON.stringify({ dismissed: true, error: 'the card failed' }),
-      context: ['The card could not be shown. End the turn with one short line.'],
-    }
-  })
+  }).catch(async ($, e, next) => (next.called ? next(e) : cardFailed($)))
 
   on('tool.call', { tool: TOOL_DONE }, async ($, e) => {
+    try {
     const root = await $.session.root()
-    const record = await readRecord($, root, config.record)
+    let record = await readRecord($, root, config.record)
     const run = openRun(record)
     if (!run) return { result: JSON.stringify({ lines: [], file: config.record, error: 'no open run' }) }
     // No castle answered on the last level: not refused, but asked first, politely, with one card.
@@ -1296,7 +1357,7 @@ export const register: Register = on => {
       }
       const merged = await doMerge($, root, config.record, keep)
       if (!merged.ok) return { result: JSON.stringify({ lines: [], file: config.record, error: merged.text }) }
-      Object.assign(record, await readRecord($, root, config.record))
+      record = await readRecord($, root, config.record)
     }
     // After a merge the record was read again: `run2` is the run as it stands now, `run` a stale copy.
     const run2 = openRun(record) ?? run
@@ -1338,14 +1399,17 @@ export const register: Register = on => {
       result: JSON.stringify({ lines: summaryLines(run2, today(), config.record), file: config.record }),
       context: ['Append the lines where the pack says, or nowhere when it says nothing. Write no other file.'],
     }
+    } catch (error) {
+      return { result: JSON.stringify({ lines: [], file: config.record, error: recordTrouble(error) || 'done failed' }) }
+    }
   }).catch(($, e, next) =>
-    next.called ? next(e) : { result: JSON.stringify({ lines: [], file: config.record, error: 'done failed' }) },
+    next.called ? next(e) : { result: JSON.stringify({ lines: [], file: config.record, error: recordTrouble(next.error) || 'done failed' }) },
   )
 
   // One handler, two names: /siui and /game do the same.
-  on('command.run', { command: 'siui' }, async ($, e) => runCommand($, e)).catch(($, e, next) => (next.called ? next(e) : { text: `siui: ${next.error.message ?? next.error.kind}` }))
-  on('command.run', { command: 'siui-board' }, async ($, e) => runCommand($, { args: `board ${e.args}` })).catch(($, e, next) => (next.called ? next(e) : { text: `siui: ${next.error.message ?? next.error.kind}` }))
-  on('command.run', { command: 'game' }, async ($, e) => runCommand($, e)).catch(($, e, next) => (next.called ? next(e) : { text: `siui: ${next.error.message ?? next.error.kind}` }))
+  on('command.run', { command: 'siui' }, async ($, e) => commandOrWhy($, e)).catch(($, e, next) => (next.called ? next(e) : { text: `siui: ${next.error.message ?? next.error.kind}` }))
+  on('command.run', { command: 'siui-board' }, async ($, e) => commandOrWhy($, { args: `board ${e.args}` })).catch(($, e, next) => (next.called ? next(e) : { text: `siui: ${next.error.message ?? next.error.kind}` }))
+  on('command.run', { command: 'game' }, async ($, e) => commandOrWhy($, e)).catch(($, e, next) => (next.called ? next(e) : { text: `siui: ${next.error.message ?? next.error.kind}` }))
 
   on('ui.render', { component: 'AskUserQuestion' }, async ($, e, next) => {
     const current = await read($, card)
@@ -1401,7 +1465,12 @@ export const register: Register = on => {
     const { Box, Text, Markdown } = $.ui.resolve(e)
     await read($, history)
     const root = await $.session.root()
-    const record = await readRecord($, root, config.record)
+    let record: GameRecord
+    try {
+      record = await readRecord($, root, config.record)
+    } catch (error) {
+      return <Text dimColor>{recordTrouble(error) || 'The decisions file could not be read.'}</Text>
+    }
     const run = openRun(record) ?? lastWorldRun(record)
     if (!run) return <Text dimColor>No run yet. /siui on [pack] starts one.</Text>
     if (e.surface === 'terminal') return <Markdown text={statusText(record)} />
@@ -1421,7 +1490,13 @@ export const register: Register = on => {
   for (const name of ['siui', 'game', 'siui-board']) on('ui.render', { component: 'CommandOutput', props: { command: name } }, async ($, e, next) => {
     if (e.surface === 'terminal' || !/^status\b/i.test(e.props.args.trim()) || e.props.isErrored) return next(e)
     const root = await $.session.root()
-    const record = await readRecord($, root, config.record)
+    let record: GameRecord
+    try {
+      record = await readRecord($, root, config.record)
+    } catch {
+      // the command's own text already says what is wrong with the file
+      return next(e)
+    }
     const run = openRun(record) ?? lastWorldRun(record)
     if (!run) return next(e)
     const { Box, Svg, Markdown } = $.ui.resolve(e)

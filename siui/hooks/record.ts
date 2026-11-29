@@ -2,12 +2,16 @@
 // `.claude/decisions.json`, holding every run (one per world) with its levels
 // and the answers. Read-modify-write on every answer; a re-answer of the same
 // level/id replaces the entry. The board's server writes the same file (queue
-// marks, notes, events), so a write merges over what is on disk first and
-// lands through a rename, never half-written.
+// marks, notes, events, a card taken back), so a write here hands over only
+// what this side changed: the launcher lays it over the file as it is at that
+// moment, under the lock the two writers share, and the file lands through a
+// rename, never half-written. A file that is there and cannot be read is
+// never taken for an empty record: the read fails and says so.
 
 import type { EngineInterface } from 'claude-code'
 
 import type { GameDecision, GameEvent } from '../types'
+import { boardPaths } from './board'
 import type { RunFork } from './checkpoint'
 import type { PlanLevel } from './pack'
 import { nextCardOf } from './pack'
@@ -177,46 +181,115 @@ function parseRecord(text: string): GameRecord | undefined {
   }
 }
 
+const TROUBLE = 'The decisions file'
+
+/** Why the record could not be read or written, each with what to do about it: only a file that is itself at fault is to be mended. */
+const TROUBLES = {
+  unreadable: 'is there but is not a record that can be read (not valid JSON, or not in its shape). Nothing was changed: mend the file or move it away, then try again.',
+  unread: 'is there but cannot be read (it may be too large, or not yours to read). Nothing was changed: see to the file, then try again.',
+  busy: 'is held by another program for too long. Nothing was changed, and the file itself is fine: try again in a moment.',
+  write: 'could not be written (its folder may be full, or not yours to write). Nothing was changed, and the file itself is fine: try again.',
+} as const
+type Trouble = keyof typeof TROUBLES
+
 /**
- * Reads the record. A file that is not a record (not JSON, or not its shape)
- * is kept aside under a dated name, the person is told in one line, and a
- * fresh record starts; no answer is ever overwritten in silence.
+ * The record's file could not be read or written. The message is one plain
+ * line in fixed words (never a path or a text of the project's, which the
+ * assistant would read as the person's); nothing was changed.
+ */
+export class RecordError extends Error {
+  readonly why: Trouble
+
+  constructor(why: Trouble) {
+    super(`${TROUBLE} ${TROUBLES[why]}`)
+    this.name = 'RecordError'
+    this.why = why
+  }
+}
+
+/**
+ * The line of a record error, from whatever a hook's catch was handed (the
+ * error itself, or the engine's account of it, which may put a name before
+ * the message); '' when the failure was something else.
+ */
+export function recordTrouble(error: unknown): string {
+  const message = error && typeof error === 'object' && typeof (error as { message?: unknown }).message === 'string' ? (error as { message: string }).message : ''
+  const at = message.indexOf(TROUBLE)
+
+  return at >= 0 ? message.slice(at) : ''
+}
+
+/** Each record as it was read, as text: a write hands it over beside the record as it is held, so only what changed between the two is written. */
+const bases = new WeakMap<GameRecord, string>()
+/** The record files read this session with something in them: one found missing later is looked for again before it is taken for gone. */
+const readWithContent = new Set<string>()
+
+function remember(record: GameRecord): GameRecord {
+  bases.set(record, JSON.stringify(record))
+
+  return record
+}
+
+async function pause($: EngineInterface): Promise<void> {
+  try {
+    await $.clock.sleep(120)
+  } catch {
+    // an engine without a clock: the next try comes at once
+  }
+}
+
+/**
+ * Reads the record. No file, or an empty one, is an empty record. A file that
+ * is there and is not a record (not JSON, not its shape, not readable, too
+ * large for the engine to read) is tried again twice, a moment apart, since
+ * git or an editor may be in the middle of writing it; then the read fails
+ * with a RecordError. It is never taken for an empty record, which the next
+ * write would put in its place.
  */
 export async function readRecord($: EngineInterface, root: string, relative: string = RECORD_PATH): Promise<GameRecord> {
   const path = recordPath(root, relative)
-  if (!(await $.fs.exists(path))) return emptyRecord()
-  let text = ''
-  try {
-    text = await $.fs.read(path)
-  } catch {
-    return emptyRecord()
-  }
-  if (text.trim() === '') return emptyRecord()
-  const parsed = parseRecord(text)
-  if (parsed) return parsed
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
-  const aside = `${path}.broken-${stamp}`
-  try {
-    await $.fs.write(aside, text)
-    await $.fs.write(path, `${JSON.stringify(emptyRecord(), null, 2)}\n`)
-    $.ui.toast(`The decisions file was unreadable; kept aside as ${baseName(aside)}`)
-  } catch {
-    // nothing more to do: the fresh record below is returned either way
-  }
+  let why: Trouble = 'unread'
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    if (attempt > 0) await pause($)
+    let text = ''
+    if (await $.fs.exists(path)) {
+      try {
+        text = await $.fs.read(path)
+      } catch {
+        why = 'unread'
+        continue
+      }
+    }
+    if (text.trim() === '') {
+      // A record read a moment ago and gone or empty now is most often git writing the tree again: looked for once more.
+      if (readWithContent.has(path) && attempt < 2) continue
 
-  return emptyRecord()
+      return remember(emptyRecord())
+    }
+    const parsed = parseRecord(text)
+    if (parsed) {
+      readWithContent.add(path)
+
+      return remember(parsed)
+    }
+    why = 'unreadable'
+  }
+  throw new RecordError(why)
 }
 
-/** The fields the board writes on a decision; kept from the file when the copy in memory lacks them. */
+/**
+ * The fields the board writes on a decision, and the mark that its work was
+ * done: they stay with a decision whatever is made of it here (the launcher
+ * keeps them too, `BOARD_FIELDS` in board/recordfile.py).
+ */
 const BOARD_FIELDS = ['queued', 'started', 'built', 'notes', 'note'] as const
 
 /**
- * Lays the record in memory over the one on disk, in place, so every run and
- * decision the caller holds stays the same object. A run in both keeps
- * memory's decisions, levels, titles, counts, roads and end dates (so a
- * decision taken back stays taken back), each decision taking what the board
- * wrote on the file's copy when memory lacks it. A run or an event only the
- * file has is added; an event in both is memory's.
+ * The stand-in for the launcher's merge, used only where the launcher gives
+ * no answer (see `writeRecord`): lays the record in memory over the one on
+ * disk, in place. A run in both keeps memory's decisions, each taking
+ * what the file's copy holds of the board's fields when memory lacks them. A
+ * run or an event only the file has is added; an event in both is memory's.
  */
 function mergeInto(memory: GameRecord, disk: GameRecord): void {
   for (const theirs of disk.runs) {
@@ -240,38 +313,109 @@ function mergeInto(memory: GameRecord, disk: GameRecord): void {
   memory.events = events
 }
 
+/** The run folders made sure of this session, and a count that keeps two writes of one millisecond apart. */
+const foldersMade = new Set<string>()
+let writes = 0
+
 /**
- * Writes the record: what is on disk is read again and the record in memory
- * laid over it, so a mark the board wrote meanwhile survives; the text goes
- * to a temporary file beside the record and is renamed over it, so a reader
- * never sees half a file.
+ * Hands a change to the launcher: the record as it was read and as it is
+ * held, in two files of the run folder, which the launcher removes. Resolves
+ * what the launcher said, or undefined when it gave no answer at all (no
+ * Python here, a run folder that cannot be used, a launcher that died).
+ */
+async function handOver($: EngineInterface, root: string, path: string, base: string, mine: string, whole: boolean): Promise<{ ok?: unknown; why?: unknown } | undefined> {
+  try {
+    const { run } = await boardPaths($, root)
+    if (!foldersMade.has(run) && (await launch($, ['folder', run])).exitCode === 0) foldersMade.add(run)
+    if (!foldersMade.has(run)) return undefined
+    writes += 1
+    const name = `${run}/record-${Date.now()}-${writes}`
+    await $.fs.write(`${name}-base.json`, base)
+    await $.fs.write(`${name}-mine.json`, mine)
+    // The lock waits five seconds at most, a vanished file a little longer: the launcher answers well inside this.
+    const ran = await launch($, ['record', `${run}/record.lock`, path, `${name}-base.json`, `${name}-mine.json`, ...(whole ? ['whole'] : [])], 20_000)
+    const last = ran.stdout.trim().split('\n').pop() ?? ''
+    let said: { ok?: unknown; why?: unknown } | undefined
+    try {
+      said = last === '' ? undefined : (JSON.parse(last) as { ok?: unknown; why?: unknown })
+    } catch {
+      said = undefined
+    }
+    // The launcher removes the two files itself; when it never answered they are removed here.
+    if (said === undefined) void launch($, ['remove', `${name}-base.json`, `${name}-mine.json`])
+
+    return said
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Writes what the caller changed in a record it read with `readRecord`. The
+ * record as it was read and as it is held now go to the launcher, which lays
+ * the difference over the file as it is at that moment, under the lock it
+ * shares with the board's server: a card taken back, a mark done or a note
+ * written on the board meanwhile stays. A file that has become unreadable is
+ * left as it is and the write fails with a RecordError. A lock held too long
+ * or a write the system refused is tried twice more before it fails.
+ *
+ * `whole`: everything the caller holds is laid over the file, not only what
+ * it changed since its read: each entry as it is held, keeping what the
+ * board wrote on a decision; what the file alone has stays. For a write
+ * after git put another branch's record on disk, when the record held is the
+ * present's and the file is not.
+ *
+ * `must`: for a write after git has already acted (a fork made, a road
+ * switched or merged), where a refusal would leave git and the record out of
+ * step: when the launcher still refuses a file that is itself fine, the
+ * record is written plainly, as below.
+ *
+ * Where the launcher gives no answer at all, the record in memory is laid
+ * over the file here and written plainly, as before there was a launcher:
+ * with no Python there is no board writing either. Still never over a file
+ * that cannot be read.
  */
 export async function writeRecord(
   $: EngineInterface,
   root: string,
   record: GameRecord,
   relative: string = RECORD_PATH,
+  how: { whole?: boolean; must?: boolean } = {},
 ): Promise<void> {
   const path = recordPath(root, relative)
+  const base = bases.get(record) ?? JSON.stringify(emptyRecord())
+  const mine = JSON.stringify(record)
+  const whole = how.whole === true
+  let said = await handOver($, root, path, base, mine, whole)
+  for (let again = 0; again < 2 && said !== undefined && said.ok !== true && (said.why === 'busy' || said.why === 'write'); again += 1) {
+    await pause($)
+    said = await handOver($, root, path, base, mine, whole)
+  }
+  if (said?.ok === true) {
+    bases.set(record, mine)
+
+    return
+  }
+  if (said !== undefined) {
+    const why: Trouble = said.why === 'unreadable' ? 'unreadable' : said.why === 'busy' ? 'busy' : 'write'
+    if (why === 'unreadable' || !how.must) throw new RecordError(why)
+  }
+
+  let text = ''
   if (await $.fs.exists(path)) {
     try {
-      const disk = parseRecord(await $.fs.read(path))
-      if (disk) mergeInto(record, disk)
+      text = await $.fs.read(path)
     } catch {
-      // the file could not be read: memory alone is written
+      throw new RecordError('unread')
     }
   }
-  const text = `${JSON.stringify(record, null, 2)}\n`
-  const temporary = `${path}.tmp-${Date.now()}`
-  try {
-    await $.fs.write(temporary, text)
-    const moved = await launch($, ['move', temporary, path])
-    if (moved.exitCode === 0) return
-  } catch {
-    // no temporary file or no rename: the plain write below stands in
+  if (text.trim() !== '') {
+    const disk = parseRecord(text)
+    if (!disk) throw new RecordError('unreadable')
+    mergeInto(record, disk)
   }
-  await $.fs.write(path, text)
-  void launch($, ['remove', temporary])
+  await $.fs.write(path, `${JSON.stringify(record, null, 2)}\n`)
+  remember(record)
 }
 
 export const SIDE_PACK = 'side'
@@ -387,10 +531,47 @@ export function ensureRun(record: GameRecord, target: string, pack: string, worl
   return run
 }
 
+/**
+ * The id a chat decision takes on a level: the one wanted while no card
+ * holds it there (an earlier note of the same name is the same decision,
+ * said again); else that id with `-note` after it, and a number when that
+ * is a card's too. A note never takes the place of a card's answer.
+ */
+export function noteId(run: GameRun, level: string, wanted: string): string {
+  const heldByCard = (id: string) => run.decisions.some(one => one.level === level && one.id === id && !isChatDecision(one))
+  if (!heldByCard(wanted)) return wanted
+  for (let n = 1; ; n += 1) {
+    const id = `${wanted}-note${n > 1 ? `-${n}` : ''}`
+    if (!heldByCard(id)) return id
+  }
+}
+
+/** An id no decision of the level holds: the one wanted, else with a number after it. */
+function freeId(run: GameRun, level: string, wanted: string): string {
+  const isHeld = (id: string) => run.decisions.some(one => one.level === level && one.id === id)
+  if (!isHeld(wanted)) return wanted
+  for (let n = 2; ; n += 1) if (!isHeld(`${wanted}-${n}`)) return `${wanted}-${n}`
+}
+
 export function addDecision(run: GameRun, decision: GameDecision, levelTitle?: string, count?: number): void {
-  const at = run.decisions.findIndex(one => one.level === decision.level && one.id === decision.id)
-  if (at >= 0) run.decisions[at] = decision
-  else run.decisions.push(decision)
+  let at = run.decisions.findIndex(one => one.level === decision.level && one.id === decision.id)
+  const held = at >= 0 ? run.decisions[at] : undefined
+  if (held && isChatDecision(held) !== isChatDecision(decision)) {
+    // A card and a note of one name on one level are two decisions, and neither takes the other's place. The note
+    // is the one that goes under an id of its own: the note arriving, or the one standing where a card arrives.
+    if (isChatDecision(held)) held.id = freeId(run, held.level, `${held.id}-note`)
+    else decision.id = noteId(run, decision.level, decision.id)
+    at = run.decisions.findIndex(one => one.level === decision.level && one.id === decision.id)
+  }
+  if (at >= 0) {
+    // An answer given again is a new entry in the old one's place: the notes written on the old one on the board,
+    // its place in the queue and the mark that its work was done go over to it.
+    const before = run.decisions[at] as GameDecision
+    for (const field of BOARD_FIELDS) {
+      if (decision[field] === undefined && before[field] !== undefined) (decision as Record<string, unknown>)[field] = before[field]
+    }
+    run.decisions[at] = decision
+  } else run.decisions.push(decision)
   // A decision that lands after the world was applied joins it without reopening a level.
   if (run.levels[decision.level] !== 'done') run.levels[decision.level] = run.finishedAt !== null ? 'done' : 'open'
   if (levelTitle) run.levelTitles = { ...(run.levelTitles ?? {}), [decision.level]: levelTitle }
