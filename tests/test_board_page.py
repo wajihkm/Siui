@@ -277,7 +277,9 @@ class HostilePage(unittest.TestCase):
         notes, board = walk_page(BROWSER, hostile.text_state(), hostile.hostile_universe())
         self.check(notes, board, drawn=True)
         self.assertGreater(notes["good"], 0, "an honest drawing of the universe was not drawn")
-        self.assertTrue(notes["asked"], "the question about a save point's new files was not shown")
+        asked = [body for path, body in board.posts if path == "/checkpoint"]
+        self.assertTrue(notes["asked"], f"the question about a save point's new files was not shown: the walk got as far as: {notes.get('save')}; "
+                                        f"the server was asked for {len(asked)} save point(s): {asked[:2]}; the walk's own error: {notes.get('error')!r}")
         self.assertEqual(sorted(board.exports), ["html", "md", "svg"], "the three exports did not all run")
 
     def test_wrong_types_where_numbers_and_dates_belong(self):

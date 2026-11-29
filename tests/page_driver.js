@@ -4,7 +4,7 @@
 // test to read from the page's final markup.
 (async () => {
   const sleep = ms => new Promise(done => setTimeout(done, ms));
-  const out = { done: false, steps: 0, live: [], links: [], pwn: 0, asked: false, control: false, controlFired: false, tiles: 0, stops: 0, good: 0, style: '', error: '', pageError: '' };
+  const out = { done: false, steps: 0, live: [], links: [], pwn: 0, asked: false, save: 'not reached', control: false, controlFired: false, tiles: 0, stops: 0, good: 0, style: '', error: '', pageError: '' };
   const pre = document.createElement('pre');
   pre.id = 'hostile-result'; pre.hidden = true;
   document.body.appendChild(pre);
@@ -71,16 +71,28 @@
       for (const selector of PANEL) await each(selector, 'panel', 2);
     });
 
-    // A save point: a name, then the server's question about new files, whose names are the project's own.
-    const save = document.querySelector('[data-checkpoint]');
+    // A save point: a name, then the server's question about new files, whose names are the project's own. The
+    // step says how far it got (`out.save`), so a run on a machine nobody can sit at still tells what it met.
+    closeDialogs();
+    // A world of the record first: the walk above ends on whatever tile came last, and a planned pack has no save point.
+    const real = [...document.querySelectorAll('#roadmap .tile[data-run]')].find(t => !/^pack:/.test(t.dataset.run || ''));
+    if (real) { click(real); await sleep(150); }
+    const seen = () => `toast "${(document.getElementById('toast') || {}).textContent || ''}", question open: ${!!document.querySelector('#ask[open]')}, its words "${((document.querySelector('#ask .asktext') || {}).textContent || '').slice(0, 60)}"`.slice(0, 300);
+    const save = [...document.querySelectorAll('[data-checkpoint]')].find(b => !b.disabled);
+    out.save = save ? 'pressed' : `no save point button among ${document.querySelectorAll('[data-checkpoint]').length} (${document.querySelectorAll('#roadmap .tile[data-run]').length} tiles)`;
     if (save) {
-      click(save); await sleep(80); note('save point name');
+      click(save);
+      for (let i = 0; i < 40 && !document.querySelector('#ask[open] [value=ok]'); i += 1) await sleep(50);
+      note('save point name');
       const ok = document.querySelector('#ask[open] [value=ok]');
+      out.save = ok ? 'name asked' : `no dialog for the name: ${seen()}`;
       if (ok) {
         ok.click();
         // The server's question comes back in its own time: on a busy machine that is more than a moment.
-        for (let i = 0; i < 40 && !document.querySelector('#ask[open] [data-alt]:not([hidden])'); i += 1) await sleep(100);
-        note('save point new files'); out.asked = !!document.querySelector('#ask[open] [data-alt]:not([hidden])');
+        for (let i = 0; i < 60 && !document.querySelector('#ask[open] [data-alt]:not([hidden])'); i += 1) await sleep(100);
+        note('save point new files');
+        out.asked = !!document.querySelector('#ask[open] [data-alt]:not([hidden])');
+        out.save = out.asked ? 'new files asked' : `no question after the name: ${seen()}, button off: ${save.disabled}, still on the page: ${document.contains(save)}`;
       }
       closeDialogs();
     }
