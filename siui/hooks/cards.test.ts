@@ -30,15 +30,25 @@ type How = {
   beatAge?: number
   /** What the session has spent so far, in dollars, as the engine's ledger says. */
   usd?: () => number
+  /** A file the host refuses to write, with an error of its own. */
+  failWrite?: string
+  /** The launcher's `record` ends without a word, as a program that died does. */
+  launcherDies?: boolean
   /** board/wait.py, as the test wants it to end. */
   wait?: (args: readonly string[], files: Map<string, string>) => Ran
 }
 
 /** A host in memory. Returns what was asked in the chat's dialog and what the card file held while it was asked. */
-function host(on: On, files: Map<string, string>, how: How = {}): { asked: string[]; shownWhileAsked: string[]; waits: string[][] } {
+function host(on: On, files: Map<string, string>, how: How = {}): { asked: string[]; shownWhileAsked: string[]; waits: string[][]; logs: string[] } {
   const asked: string[] = []
   const shownWhileAsked: string[] = []
   const waits: string[][] = []
+  const logs: string[] = []
+  on('ui.log', (_, e) => {
+    logs.push(`${String((e as unknown as { to?: string }).to ?? 'transcript')}: ${String((e as unknown as { text: string }).text)}`)
+
+    return { value: undefined }
+  })
   const answers = [...(how.answers ?? ['Yes'])]
   if (how.boardOpen) files.set(`${RUN}/alive`, '')
   // The other session renews a beat of its own, by its id: the time it was renewed at.
@@ -54,6 +64,7 @@ function host(on: On, files: Map<string, string>, how: How = {}): { asked: strin
     return { value: text }
   })
   on('fs.write', (_, e) => {
+    if (how.failWrite !== undefined && e.path === how.failWrite) throw new TypeError('the disk said no')
     files.set(e.path, e.text)
 
     return { value: undefined }
@@ -97,6 +108,7 @@ function host(on: On, files: Map<string, string>, how: How = {}): { asked: strin
 
       return done({ exitCode: 0, stdout: '' })
     }
+    if (verb === 'record' && how.launcherDies) return done({ exitCode: 1, stdout: '' })
     if (verb === 'record') {
       const [, path = '', baseFile = '', mineFile = ''] = rest
       files.set(path, files.get(mineFile) ?? '')
@@ -109,7 +121,7 @@ function host(on: On, files: Map<string, string>, how: How = {}): { asked: strin
     return done({ exitCode: 1, stdout: '' })
   })
 
-  return { asked, shownWhileAsked, waits }
+  return { asked, shownWhileAsked, waits, logs }
 }
 
 function record(): string {
@@ -565,4 +577,40 @@ test('a session that ends takes its card and its beat with it, and nothing of an
   expect(files.get(`${paths.run}/session-session-a`)).toBe('0')
   files.set(paths.card, JSON.stringify({ id: 'ghost', title: 'Left behind', owner: 'session-a' }))
   expect(await isAnothersCard(other, paths)).toBe(false)
+})
+
+test('whatever fails after the person answered, the answer reaches the assistant and the failure leaves a trace', async ($, on) => {
+  const before = record()
+  const files = new Map([[RECORD, before]])
+  // The launcher dies and the plain write is refused: a failure that is not the record's own kind.
+  const { logs } = host(on, files, { answers: ['Yes'], launcherDies: true, failWrite: RECORD })
+
+  const made = await $.tool.call(CARD)
+
+  expect(said(made)).toEqual(expect.objectContaining({ id: 'stack', answer: 'Yes', recorded: false }))
+  expect(said(made).dismissed).toBeUndefined()
+  expect(told(made)).toContain('The answer was NOT recorded')
+  expect(told(made)).toContain('The plugin failed while recording it')
+  expect(files.get(RECORD)).toBe(before)
+  expect(files.get(CARD_FILE)?.trim()).toBe('{}')
+  // In the debug log alone: what was being done, and the error by its name and words.
+  const trace = logs.filter(one => one.includes("recording the card's answer failed"))
+  expect(trace.length).toBe(1)
+  expect(trace[0]).toContain('debug: siui: ')
+  expect(trace[0]).toContain('fs.write')
+  expect(logs.filter(one => one.startsWith('transcript:'))).toEqual([])
+})
+
+test('a board that cannot be written to does not keep a card from being asked and recorded', async ($, on) => {
+  const files = new Map([[RECORD, record()]])
+  // The card's file in the run folder cannot be written at all: the board is a mirror, the chat still asks.
+  const { asked, logs } = host(on, files, { answers: ['No'], failWrite: CARD_FILE })
+
+  const made = await $.tool.call(CARD)
+
+  expect(asked.length).toBe(1)
+  expect(said(made)).toEqual(expect.objectContaining({ answer: 'No' }))
+  expect(said(made).recorded).toBeUndefined()
+  expect(answersOf(files)).toEqual(['name=Demo', 'stack=No'])
+  expect(logs.some(one => one.includes('putting the card on the board failed'))).toBe(true)
 })

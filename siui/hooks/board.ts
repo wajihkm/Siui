@@ -11,7 +11,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { GameCard } from '../types'
-import { homeOf, isWindows, join, launch, normalise, python, trimEnd } from './paths'
+import { homeOf, isWindows, join, launch, normalise, python, trace, trimEnd } from './paths'
 
 const DEFAULT_PORT = 5131
 const RUN_FOLDER = 'siui'
@@ -210,8 +210,9 @@ export async function writeStatus($: EngineInterface, paths: BoardPaths, state: 
       // an engine without the call: the board shows no usage
     }
     await $.fs.write(paths.status, `${JSON.stringify({ state, detail, at: Date.now(), mode: modeOn ? 'on' : 'off', ...(model ? { model } : {}), ...(usage ? { usage } : {}) })}\n`)
-  } catch {
+  } catch (error) {
     // the board is a mirror; a missed status costs nothing
+    trace($, "writing the chat's status for the board", error)
   }
 }
 
@@ -467,7 +468,14 @@ export async function publishCard($: EngineInterface, paths: BoardPaths, card: G
     const owner = await cardOwner($, paths)
     if (owner !== '' && owner !== mine) return
   }
-  await $.fs.write(paths.card, `${JSON.stringify(card ? { ...card, owner: mine } : {})}\n`)
+  try {
+    await $.fs.write(paths.card, `${JSON.stringify(card ? { ...card, owner: mine } : {})}\n`)
+  } catch (error) {
+    // The board is a mirror: a run folder that cannot be written must not keep a card from being asked in the chat.
+    trace($, card ? 'putting the card on the board' : 'taking the card off the board', error)
+
+    return
+  }
   // A card up is this session at work with the board, whether or not its timers run (they start with /siui board).
   if (card) await ownBeat($, paths)
 }

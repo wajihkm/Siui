@@ -94,13 +94,31 @@ export async function python($: EngineInterface): Promise<string[]> {
   return ['python3']
 }
 
+/**
+ * Leaves one line in the debug log (`claude --debug`) for a failure the plugin
+ * goes on from: what it was doing, and the error's own name and words. The
+ * plugin goes on from many (the board is a mirror, a missed status costs
+ * nothing), and without a line none of them could be found afterwards. Never
+ * throws; nothing reaches the transcript or the model.
+ */
+export function trace($: EngineInterface, doing: string, error: unknown): void {
+  try {
+    const why = error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+    $.ui.log(`siui: ${doing} failed: ${why.replace(/\s+/g, ' ').slice(0, 300)}`, { to: 'debug' })
+  } catch {
+    // an engine without a log: nowhere to say it
+  }
+}
+
 /** Runs one verb of board/launch.py, the plugin's stand-in for shell lines. */
 export async function launch($: EngineInterface, args: string[], timeoutMs = 10_000): Promise<{ exitCode: number; stdout: string }> {
   try {
     const ran = await $.process.run([...(await python($)), '-I', join($.plugin.root, 'board', 'launch.py'), ...args], { timeoutMs })
 
     return { exitCode: ran.exitCode, stdout: ran.stdout }
-  } catch {
+  } catch (error) {
+    trace($, `the launcher's ${args[0] ?? ''}`, error)
+
     return { exitCode: 1, stdout: '' }
   }
 }

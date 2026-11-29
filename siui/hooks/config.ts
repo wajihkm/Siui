@@ -11,7 +11,7 @@ import { CAPS } from './input'
 import { RECORD_PATH } from './record'
 import type { Words } from './words'
 import { DEFAULT_WORDS } from './words'
-import { isAbsolute, isNetwork, join, trimEnd } from './paths'
+import { isAbsolute, isNetwork, join, trace, trimEnd } from './paths'
 
 export const CONFIG_PATH = '.claude/siui.json'
 
@@ -92,8 +92,9 @@ export async function readConfig($: EngineInterface, root: string): Promise<Game
         .map(one => one.trim())
         .slice(0, 8)
     }
-  } catch {
+  } catch (error) {
     // a file that is not JSON leaves the defaults
+    trace($, 'reading .claude/siui.json (the defaults are used)', error)
   }
 
   return made
