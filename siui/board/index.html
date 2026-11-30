@@ -8,7 +8,7 @@
 <style>
   :root {
     --bg: #f4f3f0; --panel: #ffffff; --text: #211f1c; --dim: #5d5852; --line: #e4e0da;
-    --accent: #6d28d9; --accent-soft: #efeafd; --on-accent: #ffffff; --on-done: #ffffff; --out: #2f7d5b; --done: var(--out); --dash: #6f6a63; --warn: #8a4f0a; --warn-bg: #fdf3e3; --wait: var(--accent); --wait-glow: rgba(109, 40, 217, .42); --bug: #b3261e; --road: #ecdcb8; --road-edge: #d2bd8b; --road-line: rgba(255, 255, 255, .9); --grass: #7cc46a; --field: #d9efcf; --field-dark: #a9d696; --stone: #efe3c8; --stone-2: #e3d2ae; --stone-3: #f7eedb; --stone-edge: #c9b48c;
+    --accent: #6d28d9; --accent-soft: #efeafd; --on-accent: #ffffff; --on-done: #ffffff; --out: #2f7d5b; --done: var(--out); --dash: #6f6a63; --warn: #8a4f0a; --warn-bg: #fdf3e3; --now: var(--accent); --wait: var(--now); --wait-glow: color-mix(in srgb, var(--wait) 42%, transparent); --bug: #b3261e; --road: #ecdcb8; --road-edge: #d2bd8b; --road-line: rgba(255, 255, 255, .9); --grass: #7cc46a; --field: #d9efcf; --field-dark: #a9d696; --stone: #efe3c8; --stone-2: #e3d2ae; --stone-3: #f7eedb; --stone-edge: #c9b48c;
     --ground: var(--panel);
     --font-system: system-ui, -apple-system, "Segoe UI", sans-serif;
     --font: "Atkinson Hyperlegible Next", var(--font-system);
@@ -19,7 +19,7 @@
   }
   :root[data-scheme="dark"] {
       --bg: #17161b; --panel: #201f25; --text: #ece9e4; --dim: #b0aba3; --line: #37353d;
-      --accent: #bba4ff; --accent-soft: #2e2647; --on-accent: #17161b; --on-done: #17161b; --out: #74cfa2; --dash: #9a958d; --warn: #e8b266; --warn-bg: #3a2e1c; --wait-glow: rgba(187, 164, 255, .5); --bug: #f08a80; --road: #6a5c3c; --road-edge: #4f4429; --road-line: rgba(255, 255, 255, .55); --grass: #4e8a42; --field: #2c3f2a; --field-dark: #3b573a; --stone: #6b5d44; --stone-2: #5e5139; --stone-3: #7c6c50; --stone-edge: #4a3f2e;
+      --accent: #bba4ff; --accent-soft: #2e2647; --on-accent: #17161b; --on-done: #17161b; --out: #74cfa2; --dash: #9a958d; --warn: #e8b266; --warn-bg: #3a2e1c; --wait-glow: color-mix(in srgb, var(--wait) 50%, transparent); --bug: #f08a80; --road: #6a5c3c; --road-edge: #4f4429; --road-line: rgba(255, 255, 255, .55); --grass: #4e8a42; --field: #2c3f2a; --field-dark: #3b573a; --stone: #6b5d44; --stone-2: #5e5139; --stone-3: #7c6c50; --stone-edge: #4a3f2e;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: var(--base)/1.5 var(--font); }
@@ -63,7 +63,7 @@
   #map h2 .badge.waiting { --tone: var(--wait); }
   #map h2 .badge.waiting .dot { width: 8px; height: 8px; background: var(--wait); margin-right: 6px; }
   .finished { --tone: var(--accent); }
-  .progress { --tone: var(--out); }
+  .progress { --tone: var(--now); }
   .new { --tone: var(--dash); }
   .abandoned { --tone: var(--warn); }
   #map { border-top: 4px solid var(--tone, var(--line)); }
@@ -75,8 +75,8 @@
   .agent { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; cursor: pointer; font-size: 13px; font-weight: 500; color: var(--dim); padding: 3px 11px 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); transition: background .2s, border-color .2s; }
   .agent:hover { filter: brightness(1.06); border-color: var(--accent); }
   .agent i { width: 9px; height: 9px; border-radius: 50%; background: var(--dash); }
-  .agent.working { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
-  .agent.working i { background: var(--accent); }
+  .agent.working { color: var(--now); border-color: var(--now); background: color-mix(in srgb, var(--now) 10%, var(--panel)); }
+  .agent.working i { background: var(--now); }
   .agent.waiting { color: var(--wait); border-color: var(--wait); background: color-mix(in srgb, var(--wait) 10%, var(--panel)); }
   .agent.waiting i { background: var(--wait); }
   .agent.idle i { background: var(--out); }
@@ -186,25 +186,25 @@
   .spill.here, .spill.in-progress { --tone: var(--out); } .spill.done { --tone: var(--accent); } .spill.abandoned { --tone: var(--warn); }
   .spill.in-progress i { background: linear-gradient(90deg, var(--tone) 50%, transparent 50%); border: 1.5px solid var(--tone); }
   /* 6-1 start highlight: the world at work glows and the road into it lights. */
-  #roadmap .tile.working rect.body { filter: drop-shadow(0 0 10px color-mix(in srgb, var(--out) 70%, transparent)); stroke-width: 2.5; }
+  #roadmap .tile.working rect.body { filter: drop-shadow(0 0 10px color-mix(in srgb, var(--now) 70%, transparent)); stroke-width: 2.5; }
   #roadmap .tile.waiting rect.body { stroke: var(--wait); stroke-width: 2.5; }
-  #roadmap .road.lit { stroke: var(--out); stroke-width: 3.5; stroke-dasharray: none; }
+  #roadmap .road.lit { stroke: var(--now); stroke-width: 3.5; stroke-dasharray: none; }
   /* 6-1 card status on the stage: the waiting card's block turns purple, still. */
   #stage .block.here rect { stroke: var(--wait) !important; stroke-width: 3 !important; fill: color-mix(in srgb, var(--wait) 14%, var(--panel)) !important; }
   #stage .block.here .now { fill: var(--wait); font-weight: 800; }
-  @keyframes outpulse { 0%, 100% { filter: drop-shadow(0 0 0 transparent); } 50% { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 80%, transparent)); } }
+  @keyframes outpulse { 0%, 100% { filter: drop-shadow(0 0 0 transparent); } 50% { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--now) 80%, transparent)); } }
   .roadswitch { display: inline-flex; gap: 2px; margin-left: 6px; vertical-align: middle; } .roadswitch button.small { padding: 2px 9px; font-size: 13px; } .roadswitch button.small:first-child { border-radius: 999px 0 0 999px; } .roadswitch button.small:last-child { border-radius: 0 999px 999px 0; }
   #stage .otherroad { cursor: pointer; } #stage .otherroad:hover { opacity: .8; }
   #stage .block.queued rect { fill: var(--panel) !important; stroke: var(--accent) !important; stroke-dasharray: 5 4; }
-  #stage .block.building rect { stroke: var(--accent) !important; stroke-width: 3 !important; animation: outpulse 1.6s ease-in-out infinite; }
+  #stage .block.building rect { stroke: var(--now) !important; stroke-width: 3 !important; animation: outpulse 1.6s ease-in-out infinite; }
   #stage .workframe { animation: march17 1.2s linear infinite; }
   /* Dashes that walk: one keyframe per dash period, named by it, so the walk never jumps. */
   @keyframes march17 { to { stroke-dashoffset: -17; } }
   @keyframes march13 { to { stroke-dashoffset: -13; } }
   @keyframes march10 { to { stroke-dashoffset: -10; } }
-  #map .stop.working .mark { stroke: var(--out); stroke-width: 3.5; animation: outpulse 1.6s ease-in-out infinite; }
+  #map .stop.working .mark { stroke: var(--now); stroke-width: 3.5; animation: outpulse 1.6s ease-in-out infinite; }
   #map .stop.off { opacity: .5; } #map .stop.off .mark { stroke-dasharray: 4 3; }
-  .tag.working { background: color-mix(in srgb, var(--out) 12%, var(--panel)); border-color: color-mix(in srgb, var(--out) 40%, transparent); color: var(--out); }
+  .tag.working { background: color-mix(in srgb, var(--now) 12%, var(--panel)); border-color: color-mix(in srgb, var(--now) 40%, transparent); color: var(--now); }
   /* 6-2 auto-pilot: the countdown ring on the card, the auto tag. */
   .tag.auto { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 35%, transparent); color: var(--accent); }
   .tag.skipped { border-style: dashed; color: var(--dim); }
@@ -440,8 +440,8 @@
   section h2 .ttl { font-size: 17px; }
   aside.now .closebar { font-size: 14px; font-weight: 650; }
   /* State by meaning: done is the quiet green, where you are is the accent. */
-  .stephead.done { --tone: var(--done); } .stephead.current, .stephead.open { --tone: var(--accent); }
-  .spill.here, .spill.in-progress { --tone: var(--accent); } .spill.done { --tone: var(--done); }
+  .stephead.done { --tone: var(--done); } .stephead.current, .stephead.open { --tone: var(--now); }
+  .spill.here, .spill.in-progress { --tone: var(--now); } .spill.done { --tone: var(--done); }
   .decision .answer b { color: var(--text); font-weight: 650; }
   /* One accent: a decision's title and answer are text, not colour. */
   details.decision > summary .title, .decision .title { color: var(--text); font-size: 16px; }
@@ -463,7 +463,7 @@
   .wchip.planned { border-style: dashed; }
   .wchip.fold, .wchip.new { color: var(--dim); }
   .wchip.fold .chev { margin-left: 4px; }
-  .wchip.waiting::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .wchip.waiting::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--wait); }
   .wchip:hover { border-color: var(--accent); }
   .wchip:focus-visible, button:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   /* An empty board: one sentence, one button. */
@@ -876,8 +876,8 @@
   const STATUS = {
     'not-started': { word: 'not started', tone: 'var(--dash)', hint: 'nothing done, no plan behind it' },
     planned: { word: 'planned', tone: 'var(--dash)', hint: 'a pack or a plan behind it, nothing done yet' },
-    here: { word: 'you are here', tone: 'var(--accent)', hint: 'the one at work now' },
-    'in-progress': { word: 'in progress', tone: 'var(--accent)', hint: 'started, not the one at work' },
+    here: { word: 'you are here', tone: 'var(--now)', hint: 'the one at work now' },
+    'in-progress': { word: 'in progress', tone: 'var(--now)', hint: 'started, not the one at work' },
     done: { word: 'done', tone: 'var(--done)', hint: 'finished, applied, answered' },
     abandoned: { word: 'abandoned', tone: 'var(--warn)', hint: 'a world closed by a reset' },
   };
@@ -1135,6 +1135,11 @@
     // as an attribute value where an export writes it in place of its variable.
     const safeValue = v => typeof v === 'string' && v.length < 80 && /^[\w .,#%()+\/-]*$/.test(v) && !/url\s*\(|expression/i.test(v);
     Object.keys(vars).forEach(k => { if (/^--[a-z0-9-]+$/.test(k) && safeValue(vars[k])) { root.setProperty(k, vars[k]); paletteKeys.push(k); } });
+    // A set with colours of its own keeps its character where most of the colour is: what is finished wears the
+    // set's own colour (a roadmap is mostly finished worlds), and what is at work now wears its second one. The
+    // classic look brings no colours and keeps the page's: a quiet green for done, the accent for now.
+    if (paletteKeys.includes('--accent') && !paletteKeys.includes('--done')) { root.setProperty('--done', 'var(--accent)'); paletteKeys.push('--done'); }
+    if (paletteKeys.includes('--accent') && paletteKeys.includes('--out') && !paletteKeys.includes('--now')) { root.setProperty('--now', 'var(--out)'); paletteKeys.push('--now'); }
     // A set with an accent of its own and no soft ground for it: the ground is made of that accent, not left the classic one's.
     if (paletteKeys.includes('--accent') && !paletteKeys.includes('--accent-soft')) { root.setProperty('--accent-soft', 'color-mix(in srgb, var(--accent) 8%, var(--panel))'); paletteKeys.push('--accent-soft'); }
   }
@@ -1434,7 +1439,7 @@
     worlds.forEach(r => knownWorlds.add(r.id));
     const nextWorld = worlds.reduce((m, r) => Math.max(m, r.world || 0), 0) + 1;
     const W = width, H = lay.height + 4;
-    const tone = r => r.isPack ? 'var(--dash)' : ({ finished: 'var(--done)', progress: 'var(--accent)', new: 'var(--dash)', abandoned: 'var(--warn)' })[runState(r).key];
+    const tone = r => r.isPack ? 'var(--dash)' : ({ finished: 'var(--done)', progress: 'var(--now)', new: 'var(--dash)', abandoned: 'var(--warn)' })[runState(r).key];
     // An empty record: a line instead of a blank drawing; the New button still starts a world.
     if (!worlds.length) {
       el.innerHTML = `<h2>${esc(Wc('roadmap'))} <span class="spacer"></span>${hiddenPacksHtml()}<button class="small" data-new>+ New ${esc(w('world'))}</button></h2><div class="empty">No ${esc(w('world'))} yet. In the chat: /siui on &lt;pack&gt;, or + New ${esc(w('world'))} here.</div>`;
@@ -1455,7 +1460,7 @@
       const style = kind === 'direct' ? 'stroke="var(--done)" stroke-width="3"' : kind === 'broken' ? 'stroke="var(--dash)" stroke-width="2" stroke-dasharray="7 5"' : 'stroke="var(--dash)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round"';
       const lit = !nx.isPack && worldStatus(nx) === 'here';
       svg += `<path class="road${bornIds.has(nx.id) ? ' born' : ''}${lit ? ' lit' : ''}" d="${road(a, b2, lay.colW)}"${bornIds.has(nx.id) ? ' pathLength="1"' : ''} fill="none" ${style}><title>${esc(lit ? `The road into ${w('world')} ${nx.world}, the one at work` : words)}</title></path>`;
-      const m = roadMid(a, b2, lay.colW), roadCol = lit ? 'var(--accent)' : kind === 'direct' ? 'var(--done)' : 'var(--dash)';
+      const m = roadMid(a, b2, lay.colW), roadCol = lit ? 'var(--now)' : kind === 'direct' ? 'var(--done)' : 'var(--dash)';
       svg += `<g opacity="${kind === 'predicted' ? 0.7 : 1}"><title>${esc(lit ? `The road into ${w('world')} ${nx.world}, the one at work` : words)}</title><circle cx="${m.x.toFixed(1)}" cy="${m.y.toFixed(1)}" r="8" fill="var(--panel)" stroke="${roadCol}" stroke-width="1.5"/>` +
         ((U.shapes.linkMotif || U.shapes.tileMotif) ? `<g transform="translate(${m.x.toFixed(1)},${m.y.toFixed(1)}) scale(0.42)" fill="${roadCol}" style="color:${roadCol}">${U.shapes.linkMotif || U.shapes.tileMotif}</g>` : `<path d="M-2,-3.5 l3.5,3.5 l-3.5,3.5" transform="translate(${m.x.toFixed(1)},${m.y.toFixed(1)}) rotate(${m.angle.toFixed(1)})" fill="none" stroke="${roadCol}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`) + '</g>';
       if (kind === 'predicted' && !r.isPack && a.row === b2.row) svg += `<text x="${(a.x + b2.x) / 2}" y="${a.y - 14}" font-size="${sz(10)}" fill="var(--dim)" text-anchor="middle">next?</text>`;
@@ -1605,7 +1610,7 @@
     const last = lay.pos[lay.pos.length - 1]; d += ` L${last.x + last.dir * 40},${groundOf(last)}`;
     svg += stageScene(W, H, d, view.level);
     const b = building(), isWorkingStage = !!(b && b.world === run.world && b.level === view.level);
-    if (isWorkingStage) svg += `<rect class="workframe" x="1.5" y="1.5" width="${W - 3}" height="${H - 3}" rx="16" fill="none" stroke="var(--out)" stroke-width="2.5" stroke-dasharray="10 7"><title>The chat works on this ${esc(w('stage'))} now</title></rect>`;
+    if (isWorkingStage) svg += `<rect class="workframe" x="1.5" y="1.5" width="${W - 3}" height="${H - 3}" rx="16" fill="none" stroke="var(--now)" stroke-width="2.5" stroke-dasharray="10 7"><title>The chat works on this ${esc(w('stage'))} now</title></rect>`;
     track.forEach((it, i) => {
       const pos = lay.pos[i], x = pos.x, ground = groundOf(pos);
       if (it.kind !== 'start' && it.kind !== 'end') {
@@ -1634,11 +1639,11 @@
           svg += `<text x="${x}" y="${ground + 52}" font-size="${sz(9)}" font-weight="600" fill="var(--dim)" text-anchor="middle" stroke="var(--panel)" stroke-width="3" stroke-opacity="0.8" paint-order="stroke">skipped</text>`;
           svg += `<text x="${x}" y="${labelY}" font-size="${sz(10.5)}" font-weight="600" fill="var(--dim)" text-anchor="middle" stroke="var(--panel)" stroke-width="3" stroke-opacity="0.8" paint-order="stroke">${esc(fit(title, 18))}</text>`;
         } else {
-          svg += `<rect x="${x - 17}" y="${by}" width="34" height="34" rx="7" fill="${isDone ? 'var(--done)' : isHere ? 'color-mix(in srgb, var(--accent) 14%, var(--panel))' : 'var(--panel)'}" stroke="${isDone ? 'var(--done)' : isHere ? 'var(--accent)' : 'var(--dash)'}" stroke-width="${isHere ? 2.5 : 2}"${isDone || isHere ? '' : ' stroke-dasharray="5 4"'}/>`;
-          svg += glyph('swords', x, by + 17, 20, '', isDone ? 'var(--on-done)' : isHere ? 'var(--accent)' : 'var(--dash)');
+          svg += `<rect x="${x - 17}" y="${by}" width="34" height="34" rx="7" fill="${isDone ? 'var(--done)' : isHere ? 'color-mix(in srgb, var(--now) 14%, var(--panel))' : 'var(--panel)'}" stroke="${isDone ? 'var(--done)' : isHere ? 'var(--now)' : 'var(--dash)'}" stroke-width="${isHere ? 2.5 : 2}"${isDone || isHere ? '' : ' stroke-dasharray="5 4"'}/>`;
+          svg += glyph('swords', x, by + 17, 20, '', isDone ? 'var(--on-done)' : isHere ? 'var(--now)' : 'var(--dash)');
           if (isDone && !isQueued) svg += glyph('tick', x + 14, by + 3, 11);
           if (isQueued) svg += `<path d="M${x},${ground + 9} v6" stroke="var(--dash)" stroke-width="2" stroke-dasharray="2 2"/>` + glyph('queue', x, ground + 30, 24) + `<text x="${x}" y="${ground + 52}" font-size="${sz(9)}" font-weight="600" fill="var(--dim)" text-anchor="middle" stroke="var(--panel)" stroke-width="3" stroke-opacity="0.8" paint-order="stroke">queued</text>`;
-          if (isBuilding) svg += `<circle cx="${x}" cy="${by + 17}" r="24" fill="var(--accent)" fill-opacity="0.14"/><text class="now" x="${x}" y="${by + 46}" font-size="${sz(9.5)}" text-anchor="middle" fill="var(--accent)" font-weight="800" stroke="var(--panel)" stroke-width="3" stroke-opacity="0.8" paint-order="stroke">${esc(say('building', 'being built'))}</text>`;
+          if (isBuilding) svg += `<circle cx="${x}" cy="${by + 17}" r="24" fill="var(--now)" fill-opacity="0.14"/><text class="now" x="${x}" y="${by + 46}" font-size="${sz(9.5)}" text-anchor="middle" fill="var(--now)" font-weight="800" stroke="var(--panel)" stroke-width="3" stroke-opacity="0.8" paint-order="stroke">${esc(say('building', 'being built'))}</text>`;
           if (isHere) svg += `<circle cx="${x}" cy="${by + 17}" r="24" fill="var(--wait)" fill-opacity="0.12"/><text class="now" x="${x}" y="${by + 46}" font-size="${sz(9.5)}" text-anchor="middle" stroke="var(--panel)" stroke-width="3" stroke-opacity="0.8" paint-order="stroke">${esc(say('yourTurn', 'waiting for you'))}</text>`;
           svg += `<text x="${x}" y="${labelY}" font-size="${sz(10.5)}" font-weight="600" fill="var(--text)" text-anchor="middle" stroke="var(--panel)" stroke-width="3" stroke-opacity="0.8" paint-order="stroke">${esc(fit(title, 18))}</text>`;
         }
@@ -1864,14 +1869,14 @@
     const waitingLevel = state && state.card && answered !== state.card.id ? state.card.level : '';
     const b = building(), workingLevel = b && b.world === run.world ? b.level : '';
     stops.forEach(({ v, x, y }) => {
-      if (v.level === workingLevel && v.level !== waitingLevel) svg += `<circle cx="${x}" cy="${y}" r="26" fill="var(--out)" fill-opacity="0.14"/><text x="${x}" y="${y - 50}" font-size="${sz(11)}" font-weight="700" fill="var(--out)" text-anchor="middle">${esc(say('building', 'being built'))}</text>`;
+      if (v.level === workingLevel && v.level !== waitingLevel) svg += `<circle cx="${x}" cy="${y}" r="26" fill="var(--now)" fill-opacity="0.14"/><text x="${x}" y="${y - 50}" font-size="${sz(11)}" font-weight="700" fill="var(--now)" text-anchor="middle">${esc(say('building', 'being built'))}</text>`;
       if (v.level === waitingLevel) {
         svg += `<circle cx="${x}" cy="${y}" r="26" fill="var(--wait)" fill-opacity="0.14"/><text x="${x}" y="${y - 50}" font-size="${sz(11)}" font-weight="700" fill="var(--wait)" text-anchor="middle">card waiting</text>`;
         // The ring breathes, unless motion is unwanted: then it stands still.
         svg += `<circle class="ring" cx="${x}" cy="${y}" r="20">${lessMotion() ? '' : '<animate attributeName="r" values="18;30;18" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0;1" dur="1.6s" repeatCount="indefinite"/>'}</circle>`;
       }
-      const colour = v.state === 'done' ? 'var(--done)' : v.state === 'current' ? 'var(--accent)' : 'var(--dash)';
-      const fill = v.state === 'done' ? 'var(--done)' : v.state === 'current' ? 'var(--accent)' : 'var(--panel)';
+      const colour = v.state === 'done' ? 'var(--done)' : v.state === 'current' ? 'var(--now)' : 'var(--dash)';
+      const fill = v.state === 'done' ? 'var(--done)' : v.state === 'current' ? 'var(--now)' : 'var(--panel)';
       const dash = v.state === 'ahead' ? ' stroke-dasharray="4 3"' : '';
       const sel = v.level === selected ? ' selected' : '';
       const stopTitle = `${v.level}${v.title ? ' ' + v.title : ''}: ${STATUS[stageStatus(v, run)].word}${v.count ? `, ${v.decisions.length} of ${v.count} decided` : `, ${v.decisions.length} decided`}${v.chat && v.chat.length ? `, ${v.chat.length} decided in the chat` : ''}. Click to open this ${w('stage')} in the ${Wc('step')} panel.`;
@@ -1885,7 +1890,7 @@
         ? `<rect class="mark" x="${x - 19}" y="${y - 19}" width="38" height="38" rx="9" fill="var(--panel)" stroke="${colour}" stroke-width="2"${dash}/>` + glyph('boss', x, y + 1, 30, '') + (v.state === 'done' ? glyph('tick', x + 16, y - 16, 14) : '')
         : `<circle class="mark" cx="${x}" cy="${y}" r="15" fill="${fill}" stroke="${colour}" stroke-width="2"${dash}/>`;
       if (v.state === 'done' && !v.isBoss) svg += `<text x="${x}" y="${y + 5}" font-size="${sz(13)}" font-weight="bold" fill="var(--on-done)" text-anchor="middle">✓</text>`;
-      if (v.state === 'current') svg += `<g class="here-mark"><polygon points="${x - 7},${y - 32} ${x + 7},${y - 32} ${x},${y - 22}" fill="var(--accent)"/><text x="${x}" y="${y - 37}" font-size="${sz(11)}" fill="var(--accent)" text-anchor="middle">${esc(say('here', 'you are here'))}</text></g>`;
+      if (v.state === 'current') svg += `<g class="here-mark"><polygon points="${x - 7},${y - 32} ${x + 7},${y - 32} ${x},${y - 22}" fill="var(--now)"/><text x="${x}" y="${y - 37}" font-size="${sz(11)}" fill="var(--now)" text-anchor="middle">${esc(say('here', 'you are here'))}</text></g>`;
       const progress = v.isBoss ? (v.state === 'current' ? '' : STATUS[stageStatus(v, run)].word) : (v.count ? `${v.decisions.length} of ${v.count}` : `${v.decisions.length} decided`);
       if (paired) {
         const onDisk = v.fork && v.fork.merged === undefined && v.fork.onDisk === v.road, kept = v.fork && v.fork.merged !== undefined && (v.fork.merged === v.road || v.fork.merged === 'both');
@@ -3261,7 +3266,7 @@
       Object.keys(STATUS).map(k => `<div class="row st"><span>${statusPill(k)}</span><span class="g">${esc(STATUS[k].hint)}${statusGame(k) ? ' · in the game: ' + esc(statusGame(k)) : ''}</span></div>`).join('') +
       '<h3>Colours</h3>' +
       '<div class="row"><span><i class="dot" style="background:var(--done);animation:none"></i></span><span class="n">Done</span><span class="g">finished, answered, built</span></div>' +
-      '<div class="row"><span><i class="dot" style="background:var(--accent);animation:none"></i></span><span class="n">Now</span><span class="g">in progress, you are here, a card is waiting for you</span></div>' +
+      '<div class="row"><span><i class="dot" style="background:var(--now);animation:none"></i></span><span class="n">Now</span><span class="g">in progress, you are here, a card is waiting for you</span></div>' +
       '<div class="row"><span><i class="dot" style="background:var(--warn);animation:none"></i></span><span class="n">Stopped</span><span class="g">abandoned, or the chat is not running</span></div>' +
       '<div class="row"><span><i class="dot" style="background:var(--dash);animation:none"></i></span><span class="n">Later</span><span class="g">not started</span></div>';
   }

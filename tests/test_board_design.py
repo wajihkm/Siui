@@ -27,8 +27,10 @@ def page_text():
         return handle.read()
 
 
-def tokens(text, scheme):
-    """The colours of one scheme: the page's first `:root` block, with the dark block laid over it for dark."""
+def tokens(text, scheme, own=None):
+    """The colours of one scheme: the page's first `:root` block, with the dark block laid over it for dark, and
+    over both a universe's own colours (`own`) with what the page makes of them: a set with an accent of its own
+    has what is finished in that accent and what is at work now in its second colour."""
     def block(head):
         at = text.index(head)
         body = text[text.index("{", at) + 1:text.index("}", at)]
@@ -37,6 +39,12 @@ def tokens(text, scheme):
     found = block("  :root {")
     if scheme == "dark":
         found.update(block('  :root[data-scheme="dark"] {'))
+    if own:
+        found.update(own)
+        if "--accent" in own and "--done" not in own:
+            found["--done"] = "var(--accent)"
+        if "--accent" in own and "--out" in own and "--now" not in own:
+            found["--now"] = "var(--out)"
 
     def settle(value, depth=0):
         inner = re.fullmatch(r"var\((--[a-z-]+)\)", value)
@@ -78,17 +86,18 @@ class Rules(unittest.TestCase):
                  ("--accent", "--panel", 4.5), ("--accent", "--bg", 4.5), ("--text", "--accent-soft", 7), ("--accent", "--accent-soft", 4.5),
                  ("--out", "--panel", 4.5), ("--out", "--bg", 4.5), ("--warn", "--warn-bg", 4.5), ("--warn", "--panel", 4.5),
                  ("--bug", "--panel", 4.5), ("--bug", "--bg", 4.5), ("--dash", "--panel", 3), ("--dash", "--bg", 3),
-                 # What is written on a ground of the accent or of the done green: a button's word, a tick.
-                 ("--on-accent", "--accent", 4.5), ("--on-done", "--out", 4.5))
+                 # The two roles, whatever colour a universe gives them: what is finished, and what is at work now.
+                 ("--done", "--panel", 4.5), ("--done", "--bg", 4.5), ("--now", "--panel", 4.5), ("--now", "--bg", 4.5),
+                 # What is written on a ground of the accent, of the done colour or of the one for now: a button's word, a tick.
+                 ("--on-accent", "--accent", 4.5), ("--on-done", "--done", 4.5), ("--on-done", "--out", 4.5), ("--on-accent", "--now", 4.5))
         # The soft ground of a set that brings its own accent is made of that accent, by the page.
         share = re.search(r"root\.setProperty\('--accent-soft', 'color-mix\(in srgb, var\(--accent\) (\d+)%, var\(--panel\)\)'\)", text)
         self.assertTrue(share, "the page no longer makes a set's soft ground of its accent")
         seen = 0
         for name, universe in universes():
             for scheme in ("light", "dark"):
-                found = tokens(text, scheme)
                 own = (universe.get("palette") or {}).get(scheme) or {}
-                found.update(own)
+                found = tokens(text, scheme, own)
                 if "--accent" in own and "--accent-soft" not in own:
                     found["--accent-soft"] = mixed(found["--accent"], found["--panel"], int(share.group(1)) / 100)
                 for ink, ground, least in pairs:
@@ -96,10 +105,18 @@ class Rules(unittest.TestCase):
                         self.assertRegex(found[token], r"^#[0-9a-f]{6}$", f"{name} {scheme} {token}")
                     self.assertGreaterEqual(contrast(found[ink], found[ground]), least, f"{name}, {scheme}: {ink} {found[ink]} on {ground} {found[ground]}")
                     seen += 1
+                # Done and now are told apart by more than a shade, and waiting is "now".
+                apart = sum((int(found["--done"][i:i + 2], 16) - int(found["--now"][i:i + 2], 16)) ** 2 for i in (1, 3, 5)) ** 0.5
+                # Never one colour for both. (Cloud, Garden and Sea bring a blue or a green with a teal beside it: near, as
+                # their makers drew them; there the tick, the ring and the words tell the two apart.)
+                self.assertGreater(apart, 50, f"{name}, {scheme}: done {found['--done']} and now {found['--now']} are too close to tell apart")
+                self.assertEqual(found["--wait"], found["--now"])
                 if name == "classic":
-                    # Done and waiting are told apart by more than a shade: one green, one accent, each named once.
-                    self.assertEqual(found["--done"], found["--out"])
-                    self.assertEqual(found["--wait"], found["--accent"])
+                    # The page's own look: a quiet green for done, the accent for now.
+                    self.assertEqual((found["--done"], found["--now"]), (found["--out"], found["--accent"]))
+                else:
+                    # A universe's own look: what is finished wears its colour, what is at work its second one.
+                    self.assertEqual((found["--done"], found["--now"]), (found["--accent"], found["--out"]), name)
         self.assertEqual(seen, 12 * 2 * len(pairs), "not every shipped universe was read")
 
     def test_nothing_is_written_in_plain_white_on_a_colour_of_the_theme(self):
@@ -116,11 +133,11 @@ class Rules(unittest.TestCase):
         legend = text[text.index("'<h3>Colours</h3>'"):]
         legend = legend[:legend.index("';") + 2]
         rows = re.findall(r'background:var\((--[a-z]+)\);animation:none"></i></span><span class="n">([^<]+)</span><span class="g">([^<]+)</span>', legend)
-        self.assertEqual([token for token, _, _ in rows], ["--done", "--accent", "--warn", "--dash"])
+        self.assertEqual([token for token, _, _ in rows], ["--done", "--now", "--warn", "--dash"])
         meaning = {token: words for token, _, words in rows}
         self.assertIn("finished", meaning["--done"])
-        self.assertIn("you are here", meaning["--accent"])
-        self.assertIn("waiting", meaning["--accent"])
+        self.assertIn("you are here", meaning["--now"])
+        self.assertIn("waiting", meaning["--now"])
         # No colour by name: another universe draws the same meanings in other colours.
         self.assertEqual(re.findall(r"\b(?:Blue|Green|Purple|Amber|Grey)\b", legend), [])
 
@@ -337,6 +354,40 @@ class Design(unittest.TestCase):
         # The poster is that drawing, copied: no colour of it is left for a page to give (a mark that says "the colour
         # of my group" has its group's colour written beside it, and is not one of the worlds' icons).
         self.assertEqual(re.findall(r"var\(--|color-mix\(", poster), [], "the exported roadmap leans on the page for a colour")
+
+    def test_a_universe_keeps_its_own_colour_for_what_is_finished(self):
+        look = """
+          const probe = name => { const i = document.createElement('i'); i.style.color = `var(${name})`; document.body.appendChild(i); const c = getComputedStyle(i).color; i.remove(); return c; };
+          // A tile's own tone is the colour of its name (its outline is the accent while the tile is the one picked).
+          const body = run => getComputedStyle(document.querySelector(`#roadmap .tile[data-run="${run}"] text`)).fill;
+          out.universe = document.documentElement.dataset.universe;
+          out.tokens = { accent: probe('--accent'), out: probe('--out'), done: probe('--done'), now: probe('--now'), wait: probe('--wait') };
+          out.finished = body('demo/world-1'); out.here = body('demo/world-2');
+          const stops = [...document.querySelectorAll('#map .stop .mark')].map(m => getComputedStyle(m).stroke);
+          out.stops = [...new Set(stops)];
+          out.hereMark = getComputedStyle(document.querySelector('#map .here-mark polygon') || document.body).fill;
+          out.pill = getComputedStyle(document.querySelector('#card .waitline') || document.body).color;
+        """
+        for name in ("classic", "fire", "space"):
+            with open(os.path.join(UNIVERSES, f"{name}.json"), encoding="utf-8") as handle:
+                universe = json.load(handle)
+            state = self.honest()
+            state["config"]["theme"]["universe"] = name
+            seen, _ = walk_page(BROWSER, state, universe, budget=30000, driver=driver(look))
+            self.assertEqual(seen["error"], "", seen)
+            self.assertEqual(seen["universe"], name)
+            tokens_ = seen["tokens"]
+            self.assertNotEqual(tokens_["accent"], tokens_["out"])
+            if name == "classic":
+                self.assertEqual((tokens_["done"], tokens_["now"]), (tokens_["out"], tokens_["accent"]))
+            else:
+                self.assertEqual((tokens_["done"], tokens_["now"]), (tokens_["accent"], tokens_["out"]), f"{name} lost its own colour for what is finished")
+            self.assertEqual(tokens_["wait"], tokens_["now"])
+            # On the drawings: a finished world in the colour for done, the world at work and the card that waits in the one for now.
+            self.assertEqual(seen["finished"], tokens_["done"], name)
+            self.assertEqual(seen["here"], tokens_["now"], name)
+            self.assertIn(tokens_["done"], seen["stops"], name)
+            self.assertEqual(seen["pill"], tokens_["now"], name)
 
     def test_the_strip_speaks_the_universes_words(self):
         universe = self.classic()
