@@ -232,7 +232,7 @@ async function doMerge($: EngineInterface, root: string, recordRel: string, keep
 }
 const EXPLAIN_WORDS = new Set(['?', 'explain', 'help', 'why', 'more'])
 const SECTION_ID = 'siui:protocol'
-/** Every verb of /game, once: the command's description and hint and the usage line all read it. */
+/** Every verb of /siui, once: the command's description and hint and the usage line all read it. */
 const USAGE =
   'on [pack] | off | status | board [link|off] | pane [off] | auto [on|off] | checkpoint [title] | fork [level] | road a|b | merge a|b|both | back | reset'
 const PANE = 'game-board'

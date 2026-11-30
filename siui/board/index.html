@@ -531,7 +531,18 @@
 <script>
   // The colour scheme before the first paint: the choice kept on this page, else the system's.
   (function () {
-    var pref = localStorage.getItem('game-board.scheme') || 'auto';
+    // What the page keeps (the scheme, the world shown, the controller's place, the sound) was kept under the plugin's
+    // first name: it moves to the present one, once, so nobody's choices are lost by the renaming.
+    try {
+      for (var i = localStorage.length - 1; i >= 0; i -= 1) {
+        var key = localStorage.key(i);
+        if (!key || key.indexOf('game-board.') !== 0) continue;
+        var kept = localStorage.getItem(key), now = 'siui.' + key.slice(11);
+        if (localStorage.getItem(now) === null && kept !== null) localStorage.setItem(now, kept);
+        localStorage.removeItem(key);
+      }
+    } catch (e) { /* no storage: nothing was kept */ }
+    var pref = localStorage.getItem('siui.scheme') || 'auto';
     var dark = pref === 'dark' || (pref !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.dataset.scheme = dark ? 'dark' : 'light';
     // The typeface too: the system's own, when that was the reader's choice on this page.
@@ -622,12 +633,12 @@
   const $ = id => document.getElementById(id);
   let state = null;
   let lastJson = '';
-  let selectedRun = localStorage.getItem('game-board.run') || '';
+  let selectedRun = localStorage.getItem('siui.run') || '';
   let selected = '';
   let answered = '';
   let failures = 0;
 
-  const levelKey = runId => 'game-board.selected.' + runId;
+  const levelKey = runId => 'siui.selected.' + runId;
   /** Escapes a string for use inside a RegExp. */
   const reEsc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   /** A run's pack name; a run without one is ad hoc. */
@@ -640,14 +651,14 @@
   const written = {};
   function setHtml(el, html) { if (written[el.id] === html) return false; written[el.id] = html; el.innerHTML = html; return true; }
   /** The selection: a run (a world) and a stage on it, kept across visits. */
-  function selectRun(id) { selectedRun = id || ''; localStorage.setItem('game-board.run', selectedRun); selected = ''; }
+  function selectRun(id) { selectedRun = id || ''; localStorage.setItem('siui.run', selectedRun); selected = ''; }
   function selectLevel(run, level) { selected = level || ''; if (run && selected) localStorage.setItem(levelKey(run.id), selected); }
   /** Opens a decision in the Step panel, its fold too, and scrolls to it; false when it is not drawn. */
   function revealDecision(key) {
     const d = key ? $('panel').querySelector(`details.decision[data-key="${CSS.escape(key)}"]`) : null;
     if (!d) return false;
     const fold = d.closest('details.fold'); if (fold) { fold.open = true; foldsSet.set(panelShown + ' :: ' + foldKey(fold), true); }
-    d.open = true; d.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    d.open = true; d.scrollIntoView({ block: 'start', behavior: glide() });
     return true;
   }
 
@@ -1433,7 +1444,7 @@
     const strip = $('worldstrip');
     const chip = strip.querySelector('.wchip.here');
     if (chip) chip.focus({ preventScroll: true });
-    (strip.hidden ? $('map') : strip).scrollIntoView({ block: 'start', behavior: lessMotion() ? 'auto' : 'smooth' });
+    (strip.hidden ? $('map') : strip).scrollIntoView({ block: 'start', behavior: glide() });
   }
 
   function renderRoadmap() {
@@ -2598,7 +2609,7 @@
     render(true);
     $('searchResults').hidden = true;
     if (h.key) setTimeout(() => revealDecision(h.key), 60);
-    else $(h.kind === 'world' ? 'map' : h.kind === 'chat' ? 'panel' : 'stage').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    else $(h.kind === 'world' ? 'map' : h.kind === 'chat' ? 'panel' : 'stage').scrollIntoView({ block: 'start', behavior: glide() });
   }
   $('searchBox').addEventListener('input', () => { searchActive = -1; renderSearch(); });
   $('searchBox').addEventListener('focus', renderSearch);
@@ -2699,7 +2710,7 @@
     if (state && state.card && answered !== state.card.id) { showCardPlace(state.card); jumpToCard(); return; }
     const run = pickRun(state && state.record);
     if (run) { const cur = overview(run).find(v => v.state === 'current'); if (cur) { selectLevel(run, cur.level); render(true); } }
-    $('map').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    $('map').scrollIntoView({ block: 'start', behavior: glide() });
   });
   /** The chat's state in the bar: from the plugin's status file, the session's heartbeat and the card; written only when it changes. */
   /** The session's usage in words: its cost, how full the context window is, each rate-limit window with its reset. */
@@ -2775,19 +2786,19 @@
     document.body.classList.toggle('now-open', isOpen);
     syncNow();
     drawToggle();
-    if (remember) localStorage.setItem('game-board.now', isOpen ? 'open' : 'closed');
+    if (remember) localStorage.setItem('siui.now', isOpen ? 'open' : 'closed');
     if (was !== isOpen && document.body.classList.contains('now-docked')) redrawSoon();
   }
   function initNow() {
-    const kept = localStorage.getItem('game-board.now');
+    const kept = localStorage.getItem('siui.now');
     setNow(kept ? kept === 'open' : window.innerWidth >= 1460, false);
     $('nowtoggle').addEventListener('click', () => {
-      if (!matchMedia('(min-width: 900px)').matches) { $('card').scrollIntoView({ block: 'start', behavior: lessMotion() ? 'auto' : 'smooth' }); return; }
+      if (!matchMedia('(min-width: 900px)').matches) { $('card').scrollIntoView({ block: 'start', behavior: glide() }); return; }
       setNow(!document.body.classList.contains('now-open'), true);
     });
     // Docked beside the main area, or floating over the window's edge; kept across visits.
-    const applyMode = () => { const docked = localStorage.getItem('game-board.nowmode') !== 'float'; document.body.classList.toggle('now-docked', docked); $('nowmode').textContent = docked ? '⇄ Float' : '⇄ Dock'; };
-    $('nowmode').addEventListener('click', () => { localStorage.setItem('game-board.nowmode', document.body.classList.contains('now-docked') ? 'float' : 'docked'); applyMode(); redrawSoon(); });
+    const applyMode = () => { const docked = localStorage.getItem('siui.nowmode') !== 'float'; document.body.classList.toggle('now-docked', docked); $('nowmode').textContent = docked ? '⇄ Float' : '⇄ Dock'; };
+    $('nowmode').addEventListener('click', () => { localStorage.setItem('siui.nowmode', document.body.classList.contains('now-docked') ? 'float' : 'docked'); applyMode(); redrawSoon(); });
     applyMode();
     $('nowhandle').addEventListener('click', () => setNow(true, true));
     $('nowclose').addEventListener('click', () => setNow(false, true));
@@ -2812,7 +2823,7 @@
   function showCardPlace(card) { if (placeCard(card)) render(true); }
   function jumpToCard() {
     setNow(true, false);
-    $('card').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    $('card').scrollIntoView({ block: 'start', behavior: glide() });
   }
 
   /** Whether an element is on the screen and on top: nothing covers its middle, and no dialog is open over the page. */
@@ -2931,7 +2942,7 @@
     if (card.autoUntil) countdownTimer = setInterval(() => { const left = Math.max(0, Math.ceil((card.autoUntil - Date.now()) / 1000)); const n = el.querySelector('.left'); if (!n || left <= 0) clearInterval(countdownTimer); if (n) n.textContent = left; }, 250);
     const send = answer => { if (answer && !inChat) sendAnswer(card, { answer }); };
     el.querySelectorAll('.option').forEach(b => b.addEventListener('click', () => send(b.dataset.answer)));
-    el.querySelectorAll('[data-showcard]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); showCardPlace(card); $('map').scrollIntoView({ block: 'start', behavior: 'smooth' }); }));
+    el.querySelectorAll('[data-showcard]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); showCardPlace(card); $('map').scrollIntoView({ block: 'start', behavior: glide() }); }));
     el.querySelectorAll('[data-dismiss]').forEach(b => b.addEventListener('click', () => { if (!inChat) sendAnswer(card, { dismiss: true }); }));
     wireBack();
     if (typed && typed.text) { $('otherText').value = typed.text; if (typed.focus) $('otherText').focus({ preventScroll: true }); }
@@ -3286,7 +3297,7 @@
       '<div class="row"><span><i class="dot" style="background:var(--dash);animation:none"></i></span><span class="n">Later</span><span class="g">not started</span></div>';
   }
   /** A soft two-note chime, made on the spot; silent until the page has been clicked once, as browsers require. */
-  const soundOn = () => localStorage.getItem('game-board.sound') !== 'off';
+  const soundOn = () => localStorage.getItem('siui.sound') !== 'off';
   function chime() {
     if (!soundOn()) return;
     try {
@@ -3309,7 +3320,7 @@
     $('soundBtn').innerHTML = SOUND_ICONS[on ? 'on' : 'off'];
     $('soundBtn').title = on ? 'Sound on: a short chime when a card waits · click to switch off' : 'Sound off · click to switch on';
   }
-  $('soundBtn').addEventListener('click', () => { localStorage.setItem('game-board.sound', soundOn() ? 'off' : 'on'); drawSound(); if (soundOn()) chime(); });
+  $('soundBtn').addEventListener('click', () => { localStorage.setItem('siui.sound', soundOn() ? 'off' : 'on'); drawSound(); if (soundOn()) chime(); });
   drawSound();
 
   function openInfo() {
@@ -3322,7 +3333,7 @@
   /** The scheme: the page's choice first, else the configuration's theme, else the system; a click cycles auto, light, dark. */
   function applyScheme() {
     const theme = (state && state.config && state.config.theme) || {};
-    const pref = localStorage.getItem('game-board.scheme') || (theme.scheme === 'light' || theme.scheme === 'dark' ? theme.scheme : 'auto');
+    const pref = localStorage.getItem('siui.scheme') || (theme.scheme === 'light' || theme.scheme === 'dark' ? theme.scheme : 'auto');
     const dark = pref === 'dark' || (pref !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.dataset.scheme = dark ? 'dark' : 'light';
     applyPalette();
@@ -3330,8 +3341,8 @@
     $('schemeBtn').title = `Scheme: ${pref === 'auto' ? 'follows the system' : pref} · click for ${pref === 'auto' ? 'light' : pref === 'light' ? 'dark' : 'auto'}`;
   }
   $('schemeBtn').addEventListener('click', () => {
-    const pref = localStorage.getItem('game-board.scheme') || 'auto';
-    localStorage.setItem('game-board.scheme', pref === 'auto' ? 'light' : pref === 'light' ? 'dark' : 'auto');
+    const pref = localStorage.getItem('siui.scheme') || 'auto';
+    localStorage.setItem('siui.scheme', pref === 'auto' ? 'light' : pref === 'light' ? 'dark' : 'auto');
     applyScheme();
   });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyScheme);
@@ -3365,6 +3376,8 @@
   applyFont();
   /** Whether moving signals are unwanted: the theme says so, or the system does. */
   const lessMotion = () => !!document.documentElement.dataset.motion || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** How the page moves to a place: at once for a reader who asked for less motion, gliding otherwise. A glide still under way can pull against the next move; with less motion there is none. */
+  const glide = () => (lessMotion() ? 'auto' : 'smooth');
 
   // Keys: 1 to 4 answer the waiting card, j and k walk the stages, / focuses the send box, Escape leaves a box; Enter or Space on a focused tile, stop, block, chip or row acts as a click.
   document.addEventListener('keydown', e => {
@@ -3389,7 +3402,7 @@
       const views = overview(run), i = views.findIndex(v => v.level === selected);
       const nx = views[i + (e.key === 'j' ? 1 : -1)]; if (!nx) return;
       selectLevel(run, nx.level); render(true);
-      $('stage').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      $('stage').scrollIntoView({ block: 'nearest', behavior: glide() });
     }
   });
 

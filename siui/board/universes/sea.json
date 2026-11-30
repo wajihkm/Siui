@@ -18,6 +18,26 @@
     "pipe": "current",
     "checkpoint": "anchor"
   },
+  "statuses": {
+    "not-started": "in harbour",
+    "planned": "charted",
+    "here": "at the helm",
+    "in-progress": "under sail",
+    "done": "in port",
+    "abandoned": "adrift"
+  },
+  "voice": {
+    "newCard": "A voyage to set",
+    "waiting": "Your heading",
+    "yourTurn": "your heading",
+    "building": "under sail…",
+    "emptyStage": "No voyages here yet.",
+    "answered": "Set sail",
+    "dismissed": "Left in harbour: kept as skipped",
+    "here": "you are here",
+    "turn": "Your heading",
+    "ready": "Made port: "
+  },
   "glyphs": {
     "enemy": "<path d=\"M-6,8 c0,-8 4,-14 10,-16 c-2,6 0,10 4,16 z\" fill=\"#475569\"/><path d=\"M-11,9 q3,-3 6,0 t6,0 t6,0\" fill=\"none\" stroke=\"#0ea5e9\" stroke-width=\"2\"/>",
     "powerup": "<path d=\"M-10,4 a10,10 0 0 1 20,0 z\" fill=\"#f9a8d4\" stroke=\"#be185d\" stroke-width=\"1\"/><path d=\"M-7,4 L-3,-5 M0,4 L0,-6 M7,4 L3,-5\" stroke=\"#be185d\" stroke-width=\".8\"/><circle cy=\"1.5\" r=\"3.4\" fill=\"#fff\" stroke=\"#d1d5db\" stroke-width=\".8\"/>",

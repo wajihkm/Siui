@@ -1,5 +1,5 @@
 // The project's configuration of the mode: one JSON file, `.claude/siui.json`,
-// read when the session starts and again on `/game on`. Every field is optional;
+// read when the session starts and again on `/siui on`. Every field is optional;
 // a missing file means the defaults. Caps can only be lowered: raising one
 // would push the card past the rows the question dialog allows.
 

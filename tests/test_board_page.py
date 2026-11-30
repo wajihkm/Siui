@@ -143,7 +143,10 @@ class Board:
                 self.send_header("Content-Length", str(len(data)))
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
-                self.wfile.write(data)
+                try:
+                    self.wfile.write(data)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass  # the page left (a reload, the browser closing) before its answer was written
 
             def keyed(self, path):
                 """Like the real server: data is for the holder of the key."""

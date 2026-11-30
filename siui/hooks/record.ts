@@ -506,7 +506,7 @@ export function sideRoute(record: GameRecord, target: string, now: string): Rout
  * when it is the one named; a world (even finished) when the decision names one
  * of its stages; the side world otherwise, on this month's stage. A world not
  * in the record goes to the side world too: a card never opens a world by
- * naming a number (only `/game on` and a first card that names its pack do).
+ * naming a number (only `/siui on` and a first card that names its pack do).
  */
 export function routeDecision(record: GameRecord, target: string, world: number, level: string, now: string): Routed {
   if (world > 0) {
@@ -693,7 +693,7 @@ function fitText(text: string, max: number): string {
 /** The status as text: one line per level, the answers under the levels played. */
 export function statusText(record: GameRecord): string {
   const run = openRun(record) ?? lastWorldRun(record)
-  if (!run) return 'No run yet. Start one with `/game on <pack>`.'
+  if (!run) return 'No run yet. Start one with `/siui on <pack>`.'
   const views = overviewOf(run)
   const state = run.finishedAt ? `finished ${run.finishedAt}` : 'in progress'
   const lines = [`**World ${run.world}** · ${run.pack} · ${state} · ${run.decisions.length} decisions`]
@@ -731,6 +731,6 @@ export function resumeContext(record: GameRecord): string {
     `Open run: world ${run.world}, pack ${run.pack}, target ${run.target}.`,
     ...lines,
     ahead.length > 0 ? `Levels not done: ${ahead.join(', ')}.` : 'Every level is done.',
-    next ? `Next: present card ${next.level}/${next.id} (${next.title}), with no text before it.` : ahead.length > 0 ? `Next: the first card of level ${ahead[0]}.` : 'Next: the boss review, or /game on for a new world.',
+    next ? `Next: present card ${next.level}/${next.id} (${next.title}), with no text before it.` : ahead.length > 0 ? `Next: the first card of level ${ahead[0]}.` : 'Next: the boss review, or /siui on for a new world.',
   ].join('\n')
 }

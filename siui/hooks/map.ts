@@ -1,4 +1,4 @@
-// The world map `/game status` draws, as SVG: the levels of the run along a
+// The world map `/siui status` draws, as SVG: the levels of the run along a
 // winding path, each a stop with its id, title and progress; stops done are
 // filled, the current one carries a "you are here" marker, the ones ahead are
 // dashed; the boss is a star. Under each stop, its answers so far. Mid greys

@@ -19,6 +19,26 @@
     "pipe": "wormhole",
     "checkpoint": "beacon"
   },
+  "statuses": {
+    "not-started": "on the pad",
+    "planned": "scheduled",
+    "here": "in orbit",
+    "in-progress": "in flight",
+    "done": "landed",
+    "abandoned": "scrubbed"
+  },
+  "voice": {
+    "newCard": "A mission to launch",
+    "waiting": "Your go",
+    "yourTurn": "your go",
+    "building": "in flight…",
+    "emptyStage": "No missions here yet.",
+    "answered": "Launched",
+    "dismissed": "Scrubbed for now: kept as skipped",
+    "here": "you are here",
+    "turn": "Your go",
+    "ready": "Mission complete: "
+  },
   "glyphs": {
     "enemy": "<path d=\"M-8,-4 l5,-6 l8,1 l5,6 l-2,8 l-8,4 l-7,-3 z\" fill=\"#78716c\" stroke=\"#44403c\" stroke-width=\"1.2\" stroke-linejoin=\"round\"/><circle cx=\"-2\" cy=\"-1\" r=\"2\" fill=\"#57534e\"/><circle cx=\"4\" cy=\"3\" r=\"1.4\" fill=\"#57534e\"/>",
     "powerup": "<polygon points=\"0,-10 2.9,-3.8 9.5,-3.1 4.6,1.4 6,8 0,4.6 -6,8 -4.6,1.4 -9.5,-3.1 -2.9,-3.8\" fill=\"#facc15\" stroke=\"#ca8a04\" stroke-width=\"1\" stroke-linejoin=\"round\"/>",

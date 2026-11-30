@@ -162,7 +162,7 @@ export const DONE_SCHEMA = {
   },
 } as const
 
-/** The prompt `/game on <pack>` submits to start the first card. */
+/** The prompt `/siui on <pack>` submits to start the first card. */
 export function startPrompt(pack: string | undefined, path?: string): string {
   if (!pack) {
     return [

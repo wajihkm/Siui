@@ -215,6 +215,36 @@ class Rules(unittest.TestCase):
         # Two things, two drawings: a queued task was the side quests' tray.
         self.assertEqual(len(set(glyphs.values())), len(glyphs), "two kinds share one drawing")
 
+    def test_every_universe_has_its_words_for_the_statuses_and_its_voice(self):
+        # The classic look speaks the page's own words; every other set brings all of its own, so none falls back
+        # to plain words half-way through a sentence in its voice.
+        statuses = {"not-started", "planned", "here", "in-progress", "done", "abandoned"}
+        voice = {"newCard", "waiting", "yourTurn", "building", "emptyStage", "answered", "dismissed", "here", "turn", "ready"}
+        seen = 0
+        for name, universe in universes():
+            if name == "classic":
+                continue
+            seen += 1
+            self.assertEqual(set(universe.get("statuses") or {}), statuses, name)
+            self.assertEqual(set(universe.get("voice") or {}), voice, name)
+            for word in list(universe["statuses"].values()) + list(universe["voice"].values()):
+                self.assertTrue(isinstance(word, str) and 0 < len(word) <= 48 and "<" not in word, f"{name}: {word!r}")
+        self.assertEqual(seen, 11)
+
+    def test_what_the_page_keeps_is_under_the_plugins_name_and_older_choices_move(self):
+        text = page_text()
+        first = re.findall(r"<script>(.*?)</script>", text, re.S)[0]
+        self.assertIn("key.indexOf('game-board.') !== 0", first, "choices kept under the first name are no longer carried over")
+        self.assertEqual(re.findall(r"getItem\('game-board|setItem\('game-board", text), [], "the page still keeps something under the first name")
+        self.assertGreaterEqual(len(re.findall(r"'siui\.(?:scheme|run|selected\.|now|nowmode|sound|font)'", text)), 14)
+
+    def test_the_page_never_glides_for_a_reader_who_asked_for_less_motion(self):
+        text = page_text()
+        # Every move of the page asks how to move; none says "smooth" by itself.
+        self.assertEqual(re.findall(r"behavior:\s*'smooth'", text), [])
+        self.assertGreaterEqual(len(re.findall(r"behavior: glide\(\)", text)), 7)
+        self.assertIn("const glide = () => (lessMotion() ? 'auto' : 'smooth');", text)
+
     def test_the_page_names_one_command(self):
         self.assertEqual(re.findall(r"/game\b", page_text()), [], "the page still names the command by its old name")
 
@@ -476,6 +506,36 @@ class Design(unittest.TestCase):
         poster = board.exports.get("svg", "")
         self.assertIn("<svg", poster)
         self.assertEqual(re.findall(r"var\(--|color-mix\(", poster), [], "the exported backlog leans on the page for a colour")
+
+    def test_choices_kept_under_the_first_name_are_carried_over(self):
+        # A browser that chose dark and a world before the renaming: the page is opened again and finds both. (No
+        # card waits: a new card takes the page to its own world, which is another matter.)
+        state = self.honest()
+        state["card"] = None
+        state["status"] = {"state": "idle", "detail": "", "at": 1760000000000, "mode": "on", "model": "a model"}
+        seen, _ = walk_page(BROWSER, state, self.classic(), budget=40000, driver="(async () => {" + LEAVE + """
+          if (!sessionStorage.getItem('test.second')) {
+            sessionStorage.setItem('test.second', '1');
+            localStorage.clear();
+            localStorage.setItem('game-board.scheme', 'dark');
+            localStorage.setItem('game-board.run', 'demo/world-1');
+            localStorage.setItem('game-board.selected.demo/world-1', '1-2');
+            localStorage.setItem('game-board.sound', 'off');
+            location.reload();
+            return;
+          }
+          for (let i = 0; i < 80 && !document.querySelector('#map svg'); i += 1) await sleep(100);
+          await sleep(500);
+          const keys = Object.keys(localStorage).sort();
+          leave({ old: keys.filter(k => k.indexOf('game-board.') === 0), scheme: document.documentElement.dataset.scheme,
+                  kept: [localStorage.getItem('siui.scheme'), localStorage.getItem('siui.run'), localStorage.getItem('siui.selected.demo/world-1'), localStorage.getItem('siui.sound')],
+                  shown: (document.querySelector('#worldstrip .wchip.here') || {}).dataset ? document.querySelector('#worldstrip .wchip.here').dataset.run : null,
+                  stage: (document.querySelector('#panel .stephead .lvl') || {}).textContent });
+        })();""")
+        self.assertEqual(seen["old"], [])
+        self.assertEqual(seen["kept"], ["dark", "demo/world-1", "1-2", "off"])
+        self.assertEqual(seen["scheme"], "dark", "the scheme chosen before the renaming is not in force at the first paint")
+        self.assertEqual((seen["shown"], seen["stage"]), ("demo/world-1", "1-2"))
 
     def test_the_strip_speaks_the_universes_words(self):
         universe = self.classic()

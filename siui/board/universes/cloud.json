@@ -19,6 +19,26 @@
     "pipe": "jet stream",
     "checkpoint": "balloon"
   },
+  "statuses": {
+    "not-started": "grounded",
+    "planned": "cleared",
+    "here": "airborne",
+    "in-progress": "cruising",
+    "done": "landed",
+    "abandoned": "diverted"
+  },
+  "voice": {
+    "newCard": "A flight is boarding",
+    "waiting": "Your call",
+    "yourTurn": "your call",
+    "building": "in flight…",
+    "emptyStage": "No flights here yet.",
+    "answered": "Took off",
+    "dismissed": "Held at the gate: kept as skipped",
+    "here": "you are here",
+    "turn": "Your call",
+    "ready": "Landed: "
+  },
   "glyphs": {
     "enemy": "<path d=\"M2,-11 l-8,12 h5 l-2,10 l9,-13 h-5 l3,-9 z\" fill=\"#facc15\" stroke=\"#ca8a04\" stroke-width=\"1\" stroke-linejoin=\"round\"/>",
     "powerup": "<g fill=\"none\" stroke-width=\"2.4\"><path d=\"M-10,8 a10,10 0 0 1 20,0\" stroke=\"#ef4444\"/><path d=\"M-7.5,8 a7.5,7.5 0 0 1 15,0\" stroke=\"#facc15\"/><path d=\"M-5,8 a5,5 0 0 1 10,0\" stroke=\"#22c55e\"/><path d=\"M-2.5,8 a2.5,2.5 0 0 1 5,0\" stroke=\"#3b82f6\"/></g>",

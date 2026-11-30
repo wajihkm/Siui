@@ -19,6 +19,26 @@
     "pipe": "vent",
     "checkpoint": "hearth"
   },
+  "statuses": {
+    "not-started": "cold",
+    "planned": "smouldering",
+    "here": "burning",
+    "in-progress": "heating",
+    "done": "forged",
+    "abandoned": "burnt out"
+  },
+  "voice": {
+    "newCard": "A spark to strike",
+    "waiting": "Your strike",
+    "yourTurn": "your strike",
+    "building": "forging…",
+    "emptyStage": "No sparks here yet.",
+    "answered": "Struck",
+    "dismissed": "Left in the ashes: kept as skipped",
+    "here": "you are here",
+    "turn": "Your strike",
+    "ready": "Forged: "
+  },
   "glyphs": {
     "enemy": "<path d=\"M0,-11 c5,5 8,9 8,13 a8,8 0 0 1 -16,0 c0,-4 3,-8 8,-13 z\" fill=\"#ef4444\"/><path d=\"M0,-3 c3,3 4,5 4,7 a4,4 0 0 1 -8,0 c0,-2 1,-4 4,-7 z\" fill=\"#facc15\"/>",
     "powerup": "<path d=\"M-8,10 L3,-2\" stroke=\"#78350f\" stroke-width=\"3.2\" stroke-linecap=\"round\"/><path d=\"M-6,8 L1,1\" stroke=\"#a16207\" stroke-width=\"1\" stroke-linecap=\"round\"/><path d=\"M4,-11 c4,4 6,7 6,9 a6,6 0 0 1 -12,0 c0,-2 2,-5 6,-9 z\" fill=\"#f97316\"/><path d=\"M4,-5 c2,2 3,3.5 3,4.5 a3,3 0 0 1 -6,0 c0,-1 1,-2.5 3,-4.5 z\" fill=\"#facc15\"/>",
