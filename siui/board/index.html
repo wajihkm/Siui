@@ -1365,10 +1365,10 @@
     };
     if (!worlds.length && !side) { el.innerHTML = ''; el.hidden = true; return; }
     el.hidden = false;
-    const inFold = shown && over.some(r => r.id === shown.id);
     let html = '';
-    if (over.length) html += `<button type="button" class="wchip fold" data-fold aria-expanded="${stripOpen || inFold}">${over.length} finished${over.some(r => runState(r).key === 'abandoned') ? ' or abandoned' : ''}<span class="chev">${stripOpen || inFold ? '▾' : '▸'}</span></button>`;
-    if (stripOpen || inFold) html += over.map(chip).join('');
+    if (over.length) html += `<button type="button" class="wchip fold" data-fold aria-expanded="${stripOpen}">${over.length} finished${over.some(r => runState(r).key === 'abandoned') ? ' or abandoned' : ''}<span class="chev">${stripOpen ? '▾' : '▸'}</span></button>`;
+    // Open, every world that is over. Closed, none of them but the one in hand: it stays in sight, beside the fold.
+    html += over.filter(r => stripOpen || (shown && shown.id === r.id)).map(chip).join('');
     html += live.map(chip).join('');
     if (side) html += chip(side);
     html += `<span class="spacer"></span><button type="button" class="wchip new" data-new>+ New ${esc(w('world'))}</button>`;

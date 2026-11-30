@@ -247,21 +247,29 @@ class Design(unittest.TestCase):
           press(document.querySelector('#worldstrip .wchip[data-run="demo/world-1"]')); await sleep(500);
           out.picked = chips();
           out.stage = (document.querySelector('#panel .stephead .lvl') || {}).textContent;
-          // A world that is over and in hand stays in sight, whatever the fold says.
+          // The fold closes with a world of its own in hand: that one stays in sight beside it, the others go.
           press(fold()); await sleep(400);
-          out.kept = chips().includes('demo/world-1 here');
+          out.shut = chips();
+          out.foldSays.push(fold().getAttribute('aria-expanded'));
+          // And it opens again, on every world that is over.
+          press(fold()); await sleep(400);
+          out.again = chips();
+          out.foldSays.push(fold().getAttribute('aria-expanded'));
           out.add = document.querySelector('#worldstrip [data-new]').textContent.trim();
         """)
         self.assertNotIn(None, seen["order"], "a section of the board is not drawn")
         self.assertEqual(seen["order"], sorted(seen["order"]), "the worlds' strip, the map, the stage, the step, then the roadmap")
         self.assertEqual(seen["closed"], ["demo/world-2 here", "pack:world-4-page planned", "pack:release planned", "demo/side"])
         self.assertRegex(seen["fold"], r"^2 finished or abandoned")
-        self.assertEqual(seen["foldSays"], ["false", "true"])
+        self.assertEqual(seen["foldSays"], ["false", "true", "false", "true"])
         self.assertEqual(seen["open"][:2], ["demo/world-1", "demo/world-3"])
         self.assertIn("demo/world-1 here", seen["picked"])
         self.assertNotIn("demo/world-2 here", seen["picked"])
         self.assertRegex(seen["stage"], r"^1-")
-        self.assertTrue(seen["kept"], "the world in hand left the strip when its fold closed")
+        self.assertEqual(seen["shut"][0], "demo/world-1 here", "the world in hand left the strip when its fold closed")
+        self.assertNotIn("demo/world-3", seen["shut"], "the fold does not close while a world of its own is in hand")
+        self.assertEqual(len(seen["shut"]), len(seen["closed"]) + 1)
+        self.assertEqual(seen["again"][:2], ["demo/world-1 here", "demo/world-3"])
         self.assertEqual(seen["add"], "+ New world")
 
     def test_the_strip_speaks_the_universes_words(self):
