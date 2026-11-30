@@ -29,8 +29,9 @@ Every 20 minutes, look at something about 6 metres (20 feet) away for 20 seconds
 doctors recommend it, and in a trial the reminders eased dry eyes and strain. The gain
 faded when the reminders stopped: it helps while you do it.
 
-Siui gives you the pauses. While the assistant works there is nothing to read, and a
-short chime says when a card waits. Look out of the window until you hear it.
+Siui gives you the pauses. While the assistant works there is nothing to read. With the
+board open in a browser, a short chime says when a card waits (click the page once, so
+the browser lets it play). Look out of the window until you hear it.
 
 ## Blink
 
@@ -51,8 +52,9 @@ The board holds itself to a few rules, and its tests check them:
 
 - No text is smaller than 13 px, and the base size is 17 px. `theme.size` in
   `.claude/siui.json` makes it larger; the browser's zoom works too.
-- Body text stands at 7 to 1 against its ground, every other text at 4.5 to 1 or more,
-  in light and in dark, in all twelve universes.
+- Body text stands at 7 to 1 against its ground, and the smaller words, the status words
+  and the words on a coloured button at 4.5 to 1 or more, in light and in dark, in all
+  twelve universes.
 - The typeface is Atkinson Hyperlegible Next, made by the Braille Institute for readers
   with low vision. Its letters are hard to mistake for one another. The Aa button
   switches to your system's own face.

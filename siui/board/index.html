@@ -454,6 +454,11 @@
   .read { display: flex; flex-direction: column; }
   .read > * { min-width: 0; }
   #worldstrip { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  /* A word written in a tone and standing on a tint of that tone (a status, the chat's state, "your turn") is drawn
+     toward the text's colour: on the tint the tone alone falls under 4.5 to 1, in most universes. */
+  #map h2 .badge, .stephead .pill, .spill { color: color-mix(in srgb, var(--tone, var(--dash)) 70%, var(--text)); }
+  .agent.working, .tag.working { color: color-mix(in srgb, var(--now) 70%, var(--text)); }
+  .agent.waiting, body.card-waiting #nowtoggle, body.card-waiting .handle { color: color-mix(in srgb, var(--wait) 70%, var(--text)); }
   /* What the page goes to stops under the header, which stays at the window's top: not behind it. */
   #worldstrip, #map, #stage, #panel, #roadmap, #card, details.decision { scroll-margin-top: 76px; }
   .wchip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 13px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 15px; cursor: pointer; }
@@ -533,14 +538,15 @@
   (function () {
     // What the page keeps (the scheme, the world shown, the controller's place, the sound) was kept under the plugin's
     // first name: it moves to the present one, once, so nobody's choices are lost by the renaming.
+    // The names are read first and moved after: a store walked by number while it changes shifts under the walk.
     try {
-      for (var i = localStorage.length - 1; i >= 0; i -= 1) {
-        var key = localStorage.key(i);
-        if (!key || key.indexOf('game-board.') !== 0) continue;
+      var old = [];
+      for (var i = 0; i < localStorage.length; i += 1) { var name = localStorage.key(i); if (name && name.indexOf('game-board.') === 0) old.push(name); }
+      old.forEach(function (key) {
         var kept = localStorage.getItem(key), now = 'siui.' + key.slice(11);
         if (localStorage.getItem(now) === null && kept !== null) localStorage.setItem(now, kept);
         localStorage.removeItem(key);
-      }
+      });
     } catch (e) { /* no storage: nothing was kept */ }
     var pref = localStorage.getItem('siui.scheme') || 'auto';
     var dark = pref === 'dark' || (pref !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
@@ -2144,7 +2150,7 @@
       return `<g class="${cls}" data-path="${esc(s.path)}"><title>${esc(words)}${sized} · click to open</title>` +
         `<rect x="${xx}" y="${yy}" width="${w}" height="${h}" rx="${h / 2}" stroke="${sure ? colour : 'var(--dash)'}" stroke-width="${(1.3 * k).toFixed(2)}"/>` +
         fileIcon(xx + 14 * k, yy + h / 2, sure ? colour : 'var(--dash)') +
-        `<text x="${xx + 32 * k}" y="${yy + h / 2 + 4.5}" font-size="${(FONT * Math.min(k, 1.15)).toFixed(1)}" fill="var(--text)">${esc(fitTo(label, chars))}</text></g>`;
+        `<text x="${xx + 32 * k}" y="${yy + h / 2 + 4.5}" font-size="${(FONT * Math.max(1, Math.min(k, 1.15))).toFixed(1)}" fill="var(--text)">${esc(fitTo(label, chars))}</text></g>`;
     };
     const changedAll = outs.length && outs.every(s => !missing(s) && hasChanged(s.path, at, run));
     const changedSome = outs.some(s => !missing(s) && hasChanged(s.path, at, run));

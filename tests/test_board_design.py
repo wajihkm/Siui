@@ -93,7 +93,12 @@ class Rules(unittest.TestCase):
         # The soft ground of a set that brings its own accent is made of that accent, by the page.
         share = re.search(r"root\.setProperty\('--accent-soft', 'color-mix\(in srgb, var\(--accent\) (\d+)%, var\(--panel\)\)'\)", text)
         self.assertTrue(share, "the page no longer makes a set's soft ground of its accent")
-        seen = 0
+        # A status word's colour, as the page mixes it; and no tint under such a word is stronger than 14%.
+        inked = re.findall(r"\{ color: color-mix\(in srgb, var\(--(?:tone, var\(--dash\)|now|wait)\) (\d+)%, var\(--text\)\); \}", text)
+        self.assertEqual(inked, ["70", "70", "70"], "the rules that draw a word in a tone toward the text's colour")
+        ink_share = 0.70
+        self.assertEqual([share_ for share_ in re.findall(r"background: color-mix\(in srgb, var\(--(?:tone|now|wait)[^)]*\)?\) (\d+)%, var\(--panel\)\)", text) if int(share_) > 14], [])
+        seen, seen_words = 0, 0
         for name, universe in universes():
             for scheme in ("light", "dark"):
                 own = (universe.get("palette") or {}).get(scheme) or {}
@@ -111,6 +116,12 @@ class Rules(unittest.TestCase):
                 # their makers drew them; there the tick, the ring and the words tell the two apart.)
                 self.assertGreater(apart, 50, f"{name}, {scheme}: done {found['--done']} and now {found['--now']} are too close to tell apart")
                 self.assertEqual(found["--wait"], found["--now"])
+                # A word in a tone on a tint of that tone (a status pill, the chat's state): the word is the tone drawn
+                # toward the text's colour, and it holds 4.5 to 1 on the strongest tint the page uses.
+                for tone in ("--done", "--now", "--dash", "--warn"):
+                    word, tint = mixed(found[tone], found["--text"], ink_share), mixed(found[tone], found["--panel"], 0.14)
+                    self.assertGreaterEqual(contrast(word, tint), 4.5, f"{name}, {scheme}: a word in {tone} on its own tint ({word} on {tint})")
+                    seen_words += 1
                 # A colour a universe brings for one kind of mark (--k-...) is a drawing's colour: 3 to 1 on its grounds.
                 for token in sorted(key for key in own if key.startswith("--k-")):
                     for ground in ("--panel", "--bg"):
@@ -122,6 +133,7 @@ class Rules(unittest.TestCase):
                     # A universe's own look: what is finished wears its colour, what is at work its second one.
                     self.assertEqual((found["--done"], found["--now"]), (found["--accent"], found["--out"]), name)
         self.assertEqual(seen, 12 * 2 * len(pairs), "not every shipped universe was read")
+        self.assertEqual(seen_words, 12 * 2 * 4)
 
     def test_nothing_is_written_in_plain_white_on_a_colour_of_the_theme(self):
         # White on the accent reads in light and not in dark, where the accent is a light colour: the rules name the
@@ -234,7 +246,7 @@ class Rules(unittest.TestCase):
     def test_what_the_page_keeps_is_under_the_plugins_name_and_older_choices_move(self):
         text = page_text()
         first = re.findall(r"<script>(.*?)</script>", text, re.S)[0]
-        self.assertIn("key.indexOf('game-board.') !== 0", first, "choices kept under the first name are no longer carried over")
+        self.assertIn("name.indexOf('game-board.') === 0", first, "choices kept under the first name are no longer carried over")
         self.assertEqual(re.findall(r"getItem\('game-board|setItem\('game-board", text), [], "the page still keeps something under the first name")
         self.assertGreaterEqual(len(re.findall(r"'siui\.(?:scheme|run|selected\.|now|nowmode|sound|font)'", text)), 14)
 
@@ -521,6 +533,12 @@ class Design(unittest.TestCase):
             localStorage.setItem('game-board.run', 'demo/world-1');
             localStorage.setItem('game-board.selected.demo/world-1', '1-2');
             localStorage.setItem('game-board.sound', 'off');
+            localStorage.setItem('game-board.now', 'closed');
+            localStorage.setItem('game-board.nowmode', 'float');
+            // Many worlds looked at over the months, and other things kept by this address: the move takes every one of the first and none of the second.
+            for (let i = 10; i < 40; i += 1) localStorage.setItem('game-board.selected.demo/world-' + i, i + '-1');
+            for (let i = 0; i < 12; i += 1) localStorage.setItem('other.' + i, 'kept');
+            localStorage.setItem('siui.sound', 'on');
             location.reload();
             return;
           }
@@ -528,12 +546,17 @@ class Design(unittest.TestCase):
           await sleep(500);
           const keys = Object.keys(localStorage).sort();
           leave({ old: keys.filter(k => k.indexOf('game-board.') === 0), scheme: document.documentElement.dataset.scheme,
+                  moved: keys.filter(k => /^siui\\.selected\\.demo\\/world-[1-3][0-9]$/.test(k)).length, others: keys.filter(k => k.indexOf('other.') === 0).length,
+                  panel: [localStorage.getItem('siui.now'), localStorage.getItem('siui.nowmode')],
                   kept: [localStorage.getItem('siui.scheme'), localStorage.getItem('siui.run'), localStorage.getItem('siui.selected.demo/world-1'), localStorage.getItem('siui.sound')],
                   shown: (document.querySelector('#worldstrip .wchip.here') || {}).dataset ? document.querySelector('#worldstrip .wchip.here').dataset.run : null,
                   stage: (document.querySelector('#panel .stephead .lvl') || {}).textContent });
         })();""")
-        self.assertEqual(seen["old"], [])
-        self.assertEqual(seen["kept"], ["dark", "demo/world-1", "1-2", "off"])
+        self.assertEqual(seen["old"], [], "a choice kept under the first name was left behind at the first load")
+        self.assertEqual((seen["moved"], seen["others"]), (30, 12))
+        self.assertEqual(seen["panel"], ["closed", "float"])
+        # A choice already made under the present name wins over the older one of the same kind.
+        self.assertEqual(seen["kept"], ["dark", "demo/world-1", "1-2", "on"])
         self.assertEqual(seen["scheme"], "dark", "the scheme chosen before the renaming is not in force at the first paint")
         self.assertEqual((seen["shown"], seen["stage"]), ("demo/world-1", "1-2"))
 
@@ -663,6 +686,10 @@ class Design(unittest.TestCase):
             self.assertFalse(seen["inert"], "on a narrow window the controller is part of the page and takes focus")
 
     def test_no_text_is_smaller_than_thirteen_pixels(self):
+        # Files of a few bytes: a file's node in a graph is drawn to its size, and its name must not shrink with it.
+        state = self.honest()
+        for info in state["files"].values():
+            info["size"] = 12
         seen, _ = self.look("""
           out.worlds = await everywhere(sizes);
           // The dialogs and the menus.
@@ -671,9 +698,11 @@ class Design(unittest.TestCase):
           if (add) { press(add); await sleep(300); sizes('new world'); document.querySelectorAll('dialog[open]').forEach(d => d.close()); }
           document.getElementById('searchBox').value = 'a'; document.getElementById('searchBox').dispatchEvent(new Event('input', { bubbles: true })); await sleep(250); sizes('search');
           out.small = small; out.read = read;
-        """, budget=60000)
+          out.graphs = document.querySelectorAll('#panel .dgraph .gnode').length;
+        """, budget=60000, state=state)
         self.assertGreater(seen["read"], 800, "the walk read too little text to prove anything")
         self.assertGreaterEqual(seen["worlds"], 6)
+        self.assertGreater(seen["graphs"], 0, "no graph of a decision was drawn, so the files' names were not read")
         self.assertEqual(seen["small"], [], "text under thirteen pixels")
 
     def test_the_typeface_is_the_legible_one_until_the_reader_says_otherwise(self):

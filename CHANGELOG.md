@@ -5,7 +5,7 @@ Every release of Siui, newest first. Versions are plain numbers, and so are the 
 ## 1.3.0 (2026-11-30)
 
 The release that closes the review of November 2026: its findings on security, data
-safety, behaviour, tests and design are addressed.
+safety, behaviour, tests and design are addressed, but for the two under "Still open".
 
 ### The board's new look
 
@@ -28,8 +28,8 @@ safety, behaviour, tests and design are addressed.
 
 - A question typed on a card (`?`) is answered and the card comes back.
 - Stop on an info card or on the boss ends the turn.
-- One board per project path and per session: two sessions no longer take each other's
-  cards.
+- One board per project path, and a card belongs to the session that asked: two sessions
+  no longer take each other's cards.
 - Number keys answer only a card that is in view.
 - A decision's Output shows the turn it was answered in, or says why there is none.
 - An answer once given is never lost, whatever fails after it.
@@ -46,10 +46,19 @@ safety, behaviour, tests and design are addressed.
 
 ### Under the hood
 
-- Tests: 153 for the server, the page and the record's file, 69 for the plugin's hooks.
-  They run on Linux, Windows and macOS at every push.
+- Tests: 153 for the server, the page and the record's file, on Linux, Windows and macOS
+  at every push; 69 for the plugin's hooks, on Linux.
 - What the page keeps in the browser moved from `game-board.*` to `siui.*`; choices
   already made are carried over.
+
+### Still open
+
+- A file outside the project that the record names as a source can be opened in your
+  editor from the board, on a click. It is never run, and a path on another machine is
+  never opened.
+- Some labels still chain their parts with middle dots.
+- Not yet proven: a full Claude Code session on a Mac, and use by people other than the
+  author.
 
 ## 1.2.2-beta (2026-11-29)
 
@@ -72,12 +81,13 @@ Security and privacy, after an independent review.
   two scripts and nothing else.
 - A file opened from the board goes to an editor or is shown in its folder. It is never
   run.
-- A prompt the board writes for the chat carries ids, never a title or a path.
+- A prompt the board writes for the chat carries ids, never a title; a pack is named by
+  its path only when it lies in a place the plugin knows by itself.
 - A save point is kept aside from your branch, asks once about new files and steps
   around anything that looks like a secret. A return brings the files back and keeps
   what was there.
-- Nothing is written into a project while game mode is off. The chat log and the
-  exports stay out of git.
+- The plugin writes nothing into a project by itself while game mode is off. The chat
+  log and the exports stay out of git.
 
 ## 1.2.0 (2026-11-18)
 

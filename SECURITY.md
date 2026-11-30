@@ -20,19 +20,26 @@ The latest release. Older releases get no fixes: update the plugin from its mark
   folder only you can read. A call from another website is refused.
 - **Nothing leaves your machine.** The plugin and the board call no other machine. The page loads its typeface from the plugin's own files and nothing from
   anywhere else.
-- **What it writes.** In a project: `.claude/decisions.json`, the chat log, the exports
-  and `.claude/siui.json`, and only while game mode is on; save points and forks are
-  kept in the project's own git. Outside it: runtime files under `~/.cache/siui/` (on
-  Windows `%LOCALAPPDATA%\siui\`).
-- **What it runs.** `python` for the board and `git` for save points and forks. A file
-  opened from the board goes to your editor; the board never runs a file.
+- **What it writes.** In a project's `.claude/` folder: `decisions.json`, the chat log,
+  the exports, `siui.json` and two small `.gitignore` files that keep the log and the
+  exports out of git; save points and forks are kept in the project's own git. By
+  itself the plugin writes only while game mode is on. What you do on the board is
+  written when you do it, mode on or off: a note, an export, a save point, the choice
+  of a universe, a pack hidden or deleted. Outside the project: runtime files under
+  `~/.cache/siui/` (on Windows `%LOCALAPPDATA%\siui\`).
+- **What it runs.** `python` for the board and `git` for save points and forks. To show
+  a file it runs your editor's `code` command, or the system's file manager when there
+  is none; to open the board, the system's opener for a browser (`open`, `xdg-open`,
+  `wslview`, PowerShell on Windows). The board never runs a file of a project.
 - **What a project's files can do.** Nothing: the record, a card and a universe file are
   drawn as text and never as markup, and a prompt the board sends to the chat carries
-  ids, never words taken from a file.
+  ids, never a title taken from a file.
 
 ## Known limits
 
 - Siui is for one person on one machine. A record shared by a team is not supported.
+- A file outside the project that the record names as a source can be opened in your
+  editor from the board. It is never run, and a path on another machine is never opened.
 - `SIUI_KEEP_KEY=1` keeps one key across starts. Use it only on a machine that is yours
   alone.
 - The plugin API of Claude Code is early-access. See the README for the versions tested.

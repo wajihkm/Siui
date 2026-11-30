@@ -1,10 +1,10 @@
 # <img src="icon.svg" alt="" width="32"> Siui
 
 > **Status: 1.3.0.** A review in November 2026 found issues in security, data safety,
-> behaviour and design. All of them are addressed, and the tests run on Linux, Windows
-> and macOS at every push. Not yet proven: a full Claude Code session on a Mac, and use
-> by people other than its author. See the [changelog](../CHANGELOG.md) and the
-> [security policy](../SECURITY.md).
+> behaviour and design. They are addressed, but for two the [changelog](../CHANGELOG.md)
+> names. The board's tests run on Linux, Windows and macOS at every push, the hooks'
+> tests on Linux. Not yet proven: a full Claude Code session on a Mac, and use by people
+> other than its author. See also the [security policy](../SECURITY.md).
 
 Siui, Super intelligent Ui: a Claude Code plugin. It gives the model one way to ask: a
 decision card. The card is drawn inside Claude Code's own question dialog, so it works
@@ -174,8 +174,9 @@ localhost Origin or Host, and a POST a JSON content type, so no website can reac
 board framed by another site takes no key; and the page is sent with a content security
 policy that runs its own two scripts and nothing else. What a project's files say (the
 record, a card, a universe file) is drawn as text and never as markup, a prompt the
-board sends to the chat carries ids and never a title or a path, and nothing is written
-through a link that leads out of the project.
+board sends to the chat carries ids and never a title (a pack is named by its path only
+when it lies in a place the plugin knows by itself), and nothing is written through a
+link that leads out of the project.
 
 `SIUI_KEEP_KEY=1` in your own environment keeps one key across starts, so a bookmark or
 a key binding with the key's link keeps working. Use it only on a machine that is yours
@@ -280,9 +281,10 @@ A forked stage's entry under `roads` keeps the `level`, `at`, the `base` branch,
 `checkpoint` commit, the `branches` a and b, the road `onDisk`, and once the castle
 decided, `merged` (`a`, `b` or `both`) and the `tag` of the other road.
 
-The plugin and the board's server both write the record: each re-reads it, merges and
-writes by rename. An unreadable record is kept aside under a dated name
-(`decisions.json.broken-*`) and a fresh one starts. The chat log,
+The plugin and the board's server both write the record under one lock: each re-reads
+it, writes only what it changed, and writes by rename. A record that cannot be read is
+never written over: the board and the chat say so, and nothing is written to it until
+the file is mended or moved away. The chat log,
 `.claude/chat-log.jsonl`, keeps one line per turn with your words, the answer cut short
 and the level current at the time, so the board shows the turns around each step; past
 2 MB it is archived under a dated name beside it. The record is the project's own and is
@@ -421,8 +423,9 @@ python3 -m unittest discover -s tests
 The tests serve the real page a hostile record, card and universe and walk it in a
 headless browser, looking for anything that came alive; and they start the real server
 and ask it as a caller that is not its page would. The page tests need Chrome, Chromium
-or Edge (`SIUI_TEST_BROWSER` names one) and are skipped without it. The hooks have no
-tests of their own yet, and there is no linter or CI.
+or Edge (`SIUI_TEST_BROWSER` names one) and are skipped without it. The hooks have tests
+of their own (`hooks/*.test.ts`, run by `claude plugin test siui`), and everything runs
+at each push (`.github/workflows/tests.yml`). There is no linter.
 
 While developing, a symlink to `siui/` in a session's `~/.claude/dev-mods/<session>/`
 folder hot-reloads on save. The engine lays its API types in `.claude-plugin/types/` at

@@ -1,10 +1,10 @@
 # <img src="siui/icon.svg" alt="" width="32"> Siui
 
 > **Status: 1.3.0.** A review in November 2026 found issues in security, data safety,
-> behaviour and design. All of them are addressed, and the tests run on Linux, Windows
-> and macOS at every push. Not yet proven: a full Claude Code session on a Mac, and use
-> by people other than its author. See the [changelog](CHANGELOG.md) and the
-> [security policy](SECURITY.md).
+> behaviour and design. They are addressed, but for two the [changelog](CHANGELOG.md)
+> names. The board's tests run on Linux, Windows and macOS at every push, the hooks'
+> tests on Linux. Not yet proven: a full Claude Code session on a Mac, and use by people
+> other than its author. See also the [security policy](SECURITY.md).
 
 Siui is the Claude Code plugin marketplace `siui`: mods that are easier on the eyes.
 Siui (Super intelligent Ui) is its plugin: the assistant's questions drawn as decision
