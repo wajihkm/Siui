@@ -4,7 +4,7 @@
 // test to read from the page's final markup.
 (async () => {
   const sleep = ms => new Promise(done => setTimeout(done, ms));
-  const out = { done: false, steps: 0, live: [], links: [], pwn: 0, asked: false, save: 'not reached', control: false, controlFired: false, tiles: 0, stops: 0, good: 0, style: '', error: '', pageError: '' };
+  const out = { done: false, steps: 0, live: [], links: [], pwn: 0, asked: false, save: 'not reached', control: false, controlFired: false, tiles: 0, chips: 0, stops: 0, good: 0, style: '', error: '', pageError: '' };
   const pre = document.createElement('pre');
   pre.id = 'hostile-result'; pre.hidden = true;
   document.body.appendChild(pre);

@@ -183,6 +183,16 @@ def page_policy(page):
 # What a prompt to the chat may carry from the record: ids of a fixed shape. A prompt is read as the person's own
 # words, and the record is a file a cloned repository brings with it: a title could hold a sentence for the assistant.
 FONT_ROUTE = re.compile(r"^/fonts/[a-z0-9-]{1,80}\.woff2$")
+
+
+def font_files():
+    """The names of the typeface's files, as the folder lists them. A name the folder does not list is no file of
+    the plugin's, whatever the system would open for it: Windows opens a device for `con`, `nul` or `com1` under
+    any ending, and one of those can keep a thread waiting."""
+    try:
+        return frozenset(name for name in os.listdir(os.path.join(HERE, "fonts")) if FONT_ROUTE.match("/fonts/" + name))
+    except OSError:
+        return frozenset()
 LEVEL_ID = re.compile(r"^\d+-\d+[ab]?$")
 SLUG_ID = re.compile(r"^[a-z0-9-]{1,60}$")
 COMMIT_ID = re.compile(r"^[0-9a-f]{7,64}$")
@@ -1803,9 +1813,12 @@ def make_handler(board):
                 page = page.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
                 self.send_bytes(page, "text/html; charset=utf-8", 200, (("Content-Security-Policy", page_policy(page)),))
             elif FONT_ROUTE.match(route):
-                # The page's typeface: a file of the plugin's own fonts folder, by a name of a fixed shape.
+                # The page's typeface: a file the plugin's own fonts folder lists, by a name of a fixed shape.
+                name = route.rsplit("/", 1)[1]
                 try:
-                    with open(os.path.join(HERE, "fonts", route.rsplit("/", 1)[1]), "rb") as handle:
+                    if name not in font_files():
+                        raise OSError("not a file of the typeface")
+                    with open(os.path.join(HERE, "fonts", name), "rb") as handle:
                         font = handle.read()
                 except OSError:
                     self.send_json({"error": "no such font"}, 404)

@@ -77,7 +77,7 @@
   "palette": {
     "light": {
       "--accent": "#c2410c",
-      "--out": "#16a34a",
+      "--out": "#117b38",
       "--road": "#f59e0b",
       "--road-edge": "#b45309",
       "--road-line": "rgba(255,255,255,.8)",

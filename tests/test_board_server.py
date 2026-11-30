@@ -206,8 +206,17 @@ class BoardServer(unittest.TestCase):
                 self.assertEqual(raw, handle.read(), path)
         # From this machine's own address only, as the page.
         self.assertEqual(self.board.call("GET", named[0], key=False, headers={"Host": "example.com"})[0], 403)
-        # A name of the fixed shape and no file behind it.
-        self.assertEqual(self.board.call("GET", "/fonts/no-such-face.woff2", key=False)[0], 404)
+        # A name of the fixed shape and no file behind it. Among them the names Windows keeps for its devices, which
+        # it would open under any ending: only a name the folder lists is opened at all.
+        for name in ("no-such-face", "con", "nul", "prn", "aux", "com1", "lpt1"):
+            self.assertEqual(self.board.call("GET", f"/fonts/{name}.woff2", key=False)[0], 404, name)
+        spec = importlib.util.spec_from_file_location("siui_board_server_fonts", SERVER)
+        server = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(server)
+        with mock.patch.object(server.os, "listdir", return_value=["one-face.woff2", "OFL.txt", "Upper.woff2", "notes.woff2.txt"]):
+            self.assertEqual(server.font_files(), frozenset({"one-face.woff2"}))
+        with mock.patch.object(server.os, "listdir", side_effect=OSError("gone")):
+            self.assertEqual(server.font_files(), frozenset())
         # Nothing else is read through that door: no other kind of file, no other folder, with the key or without.
         for path in ("/fonts/OFL.txt", "/fonts/", "/fonts/../server.py", "/fonts/..%2fserver.py", "/fonts/%2e%2e/index.html", "/fonts/a/b.woff2",
                      "/fonts/Atkinson.woff2", "/fonts/.woff2", "/fonts/" + "a" * 81 + ".woff2", "/fonts/server.py%00.woff2", "/fonts/a.woff2/../../server.py"):

@@ -293,6 +293,7 @@ class HostilePage(unittest.TestCase):
         if drawn:
             self.assertGreater(notes["tiles"], 3, "the roadmap was not drawn, so nothing was tested")
             self.assertGreater(notes["stops"], 3, "no stage was drawn, so nothing was tested")
+            self.assertGreater(notes["chips"], 3, "the worlds' strip was not walked, so its names were not tested")
         for kind, text in board.exports.items():
             found = hostile.live_in_markdown(text) if kind == "md" else hostile.live_in_markup(text)
             self.assertEqual(found, [], f"the {kind} export carries something alive")

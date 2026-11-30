@@ -1,12 +1,14 @@
 """The board's design, held to what it promises a reader with tired eyes: colours that can be read on what they stand
 on, no text under thirteen pixels, a typeface that ships with the plugin and its licence, the world in hand first, an
-empty board that says how to start, and a phone that shows the whole of it.
+empty board that says how to start, and a narrow window that shows the whole of it.
 
-The first class reads the page's own rules and needs nothing. The second opens the page in a headless browser, as
-`test_board_page.py` does, and is skipped with no browser.
+The first class reads the page's own rules and the shipped universes, and needs nothing. The second opens the page
+in a headless browser, as `test_board_page.py` does, and is skipped with no browser.
 
     python3 -m unittest discover -s tests -v
 """
+import copy
+import json
 import os
 import re
 import sys
@@ -17,6 +19,7 @@ import hostile  # noqa: E402
 from test_board_page import BROWSER, LEAVE, PAGE, walk_page  # noqa: E402
 
 FONTS = os.path.join(os.path.dirname(PAGE), "fonts")
+UNIVERSES = os.path.join(hostile.BOARD, "universes")
 
 
 def page_text():
@@ -53,6 +56,19 @@ def contrast(one, other):
     return (a + 0.05) / (b + 0.05)
 
 
+def mixed(colour, ground, share):
+    """`color-mix(in srgb, colour share, ground)`, as the browser works it out."""
+    pairs = zip((int(colour[i:i + 2], 16) for i in (1, 3, 5)), (int(ground[i:i + 2], 16) for i in (1, 3, 5)))
+    return "#%02x%02x%02x" % tuple(round(a * share + b * (1 - share)) for a, b in pairs)
+
+
+def universes():
+    for name in sorted(os.listdir(UNIVERSES)):
+        if name.endswith(".json"):
+            with open(os.path.join(UNIVERSES, name), encoding="utf-8") as handle:
+                yield name[:-5], json.load(handle)
+
+
 class Rules(unittest.TestCase):
     def test_every_colour_can_be_read_on_what_it_stands_on(self):
         text = page_text()
@@ -61,16 +77,52 @@ class Rules(unittest.TestCase):
         pairs = (("--text", "--bg", 7), ("--text", "--panel", 7), ("--dim", "--bg", 4.5), ("--dim", "--panel", 4.5),
                  ("--accent", "--panel", 4.5), ("--accent", "--bg", 4.5), ("--text", "--accent-soft", 7), ("--accent", "--accent-soft", 4.5),
                  ("--out", "--panel", 4.5), ("--out", "--bg", 4.5), ("--warn", "--warn-bg", 4.5), ("--warn", "--panel", 4.5),
-                 ("--bug", "--panel", 4.5), ("--bug", "--bg", 4.5), ("--dash", "--panel", 3), ("--dash", "--bg", 3))
-        for scheme in ("light", "dark"):
-            found = tokens(text, scheme)
-            for ink, ground, least in pairs:
-                self.assertRegex(found[ink], r"^#[0-9a-f]{6}$", f"{scheme} {ink}")
-                self.assertRegex(found[ground], r"^#[0-9a-f]{6}$", f"{scheme} {ground}")
-                self.assertGreaterEqual(contrast(found[ink], found[ground]), least, f"{scheme}: {ink} {found[ink]} on {ground} {found[ground]}")
-            # Done and waiting are told apart by more than a shade: one green, one accent, each named once.
-            self.assertEqual(found["--done"], found["--out"])
-            self.assertEqual(found["--wait"], found["--accent"])
+                 ("--bug", "--panel", 4.5), ("--bug", "--bg", 4.5), ("--dash", "--panel", 3), ("--dash", "--bg", 3),
+                 # What is written on a ground of the accent or of the done green: a button's word, a tick.
+                 ("--on-accent", "--accent", 4.5), ("--on-done", "--out", 4.5))
+        # The soft ground of a set that brings its own accent is made of that accent, by the page.
+        share = re.search(r"root\.setProperty\('--accent-soft', 'color-mix\(in srgb, var\(--accent\) (\d+)%, var\(--panel\)\)'\)", text)
+        self.assertTrue(share, "the page no longer makes a set's soft ground of its accent")
+        seen = 0
+        for name, universe in universes():
+            for scheme in ("light", "dark"):
+                found = tokens(text, scheme)
+                own = (universe.get("palette") or {}).get(scheme) or {}
+                found.update(own)
+                if "--accent" in own and "--accent-soft" not in own:
+                    found["--accent-soft"] = mixed(found["--accent"], found["--panel"], int(share.group(1)) / 100)
+                for ink, ground, least in pairs:
+                    for token in (ink, ground):
+                        self.assertRegex(found[token], r"^#[0-9a-f]{6}$", f"{name} {scheme} {token}")
+                    self.assertGreaterEqual(contrast(found[ink], found[ground]), least, f"{name}, {scheme}: {ink} {found[ink]} on {ground} {found[ground]}")
+                    seen += 1
+                if name == "classic":
+                    # Done and waiting are told apart by more than a shade: one green, one accent, each named once.
+                    self.assertEqual(found["--done"], found["--out"])
+                    self.assertEqual(found["--wait"], found["--accent"])
+        self.assertEqual(seen, 12 * 2 * len(pairs), "not every shipped universe was read")
+
+    def test_nothing_is_written_in_plain_white_on_a_colour_of_the_theme(self):
+        # White on the accent reads in light and not in dark, where the accent is a light colour: the rules name the
+        # colour that goes ON the accent, and the theme gives it per scheme.
+        style = page_text().split("<style>", 1)[1].split("</style>", 1)[0]
+        wrong = [rule.strip()[:90] for rule in re.findall(r"[^{}]+\{[^{}]*\}", style)
+                 if re.search(r"background(?:-color)?:\s*var\(--(?:accent|wait|out|done)\)", rule) and re.search(r"(?<![-\w])color:\s*(?:#fff\b|#ffffff\b|white\b)", rule)]
+        self.assertEqual(wrong, [])
+        self.assertNotIn('fill="#fff" text-anchor="middle">✓', page_text())
+
+    def test_the_legend_names_what_is_drawn(self):
+        text = page_text()
+        legend = text[text.index("'<h3>Colours</h3>'"):]
+        legend = legend[:legend.index("';") + 2]
+        rows = re.findall(r'background:var\((--[a-z]+)\);animation:none"></i></span><span class="n">([^<]+)</span><span class="g">([^<]+)</span>', legend)
+        self.assertEqual([token for token, _, _ in rows], ["--done", "--accent", "--warn", "--dash"])
+        meaning = {token: words for token, _, words in rows}
+        self.assertIn("finished", meaning["--done"])
+        self.assertIn("you are here", meaning["--accent"])
+        self.assertIn("waiting", meaning["--accent"])
+        # No colour by name: another universe draws the same meanings in other colours.
+        self.assertEqual(re.findall(r"\b(?:Blue|Green|Purple|Amber|Grey)\b", legend), [])
 
     def test_the_typeface_ships_with_the_plugin_and_its_licence(self):
         text = page_text()
@@ -89,6 +141,9 @@ class Rules(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(FONTS)), ["OFL.txt"] + sorted(address.rsplit("/", 1)[1] for address in named), "a file in the fonts folder the page does not use")
         # The system's face stands behind it, for a script the files do not hold and for a reader who asks for it.
         self.assertRegex(text, r'--font: "Atkinson Hyperlegible Next", var\(--font-system\);')
+        # A reader's choice of the system's face is in force before the first paint, as the colour scheme is.
+        first = re.findall(r"<script>(.*?)</script>", text, re.S)[0]
+        self.assertIn("localStorage.getItem('siui.font') === 'system'", first)
 
     def test_no_rule_sets_text_under_thirteen_pixels(self):
         # The walk in a browser reads the sizes of what one record draws; the rules are read here, for what it does not.
@@ -100,12 +155,53 @@ class Rules(unittest.TestCase):
     def test_the_page_names_one_command(self):
         self.assertEqual(re.findall(r"/game\b", page_text()), [], "the page still names the command by its old name")
 
+    def test_the_sections_stand_in_the_markup_as_they_stand_on_the_page(self):
+        # The keyboard walks the markup: an order made by a rule alone would send it from the top to the bottom and back.
+        text = page_text()
+        read = text[text.index('<div class="read">'):text.index('<aside class="now">')]
+        self.assertEqual(re.findall(r'<(?:nav|section) id="([a-z]+)"', read), ["worldstrip", "map", "stage", "panel", "roadmap"])
+        style = text.split("<style>", 1)[1].split("</style>", 1)[0]
+        self.assertEqual(re.findall(r"#(?:worldstrip|map|stage|panel|roadmap)\s*\{[^}]*\border:", style), [])
+
 
 # Waits for the board to be drawn: a card's options, or the welcome of an empty board.
 READY = """
   for (let i = 0; i < 80 && !document.querySelector('#card .option, #map.welcome'); i += 1) await sleep(100);
   await sleep(600);
   const press = el => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  const shows = el => !!el && el.getClientRects().length > 0;
+  const unfold = async () => { document.querySelectorAll('details:not([open])').forEach(d => { d.open = true; }); await sleep(180); };
+  /** Goes through every world of the strip and the first stages of each, every fold open, calling `look(where)` at each stop. */
+  const everywhere = async look => {
+    look('load'); await unfold(); look('load, unfolded');
+    const fold = document.querySelector('#worldstrip [data-fold]');
+    if (fold) { press(fold); await sleep(300); }
+    const runs = [...document.querySelectorAll('#worldstrip .wchip[data-run]')].map(b => b.dataset.run);
+    for (const run of runs) {
+      press(document.querySelector(`#worldstrip .wchip[data-run="${CSS.escape(run)}"]`)); await sleep(350);
+      await unfold(); look(run);
+      const stops = document.querySelectorAll('#map .stop').length;
+      for (let i = 0; i < stops && i < 6; i += 1) { const stop = document.querySelectorAll('#map .stop')[i]; if (!stop) break; press(stop); await sleep(250); await unfold(); look(`${run}, stage ${i}`); }
+    }
+    return runs.length;
+  };
+  /** Notes every text under thirteen pixels as it is shown: a drawing shown smaller than it was drawn shows its text smaller too. */
+  const small = [], smallKnown = new Set();
+  let read = 0;
+  const sizes = where => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (!n.nodeValue.trim()) continue;
+      const el = n.parentElement;
+      if (!el || el.closest('script, style, title, #hostile-result, .sr') || !el.getClientRects().length) continue;
+      let size = parseFloat(getComputedStyle(el).fontSize);
+      if (el.ownerSVGElement && el.getScreenCTM) { const m = el.getScreenCTM(); if (m) size *= Math.hypot(m.a, m.b); }
+      read += 1;
+      if (size >= 12.95) continue;
+      const key = `${el.tagName.toLowerCase()}.${el.getAttribute('class') || ''} in #${(el.closest('[id]') || {}).id}`;
+      if (!smallKnown.has(key) && small.length < 25) { smallKnown.add(key); small.push(`${key}: ${size.toFixed(1)} px "${n.nodeValue.trim().slice(0, 24)}" at ${where}`); }
+    }
+  };
 """
 
 
@@ -116,13 +212,19 @@ def driver(body):
 @unittest.skipUnless(BROWSER, "no Chrome, Chromium or Edge found; set SIUI_TEST_BROWSER")
 class Design(unittest.TestCase):
     def classic(self):
-        with open(os.path.join(hostile.BOARD, "universes", "classic.json"), encoding="utf-8") as handle:
-            import json
+        with open(os.path.join(UNIVERSES, "classic.json"), encoding="utf-8") as handle:
             return json.load(handle)
 
     def honest(self):
         state = hostile.base_state()
         state["config"]["theme"]["universe"] = "classic"
+        return state
+
+    def empty(self, packs=()):
+        state = self.honest()
+        state["record"] = {"format": 1, "runs": [], "events": []}
+        state["card"], state["packs"], state["chat"] = None, list(packs), []
+        state["status"] = {"state": "idle", "detail": "", "at": 1760000000000, "mode": "on", "model": "a model"}
         return state
 
     def look(self, body, state=None, **more):
@@ -132,7 +234,7 @@ class Design(unittest.TestCase):
 
     def test_the_world_in_hand_comes_first(self):
         seen, _ = self.look("""
-          const top = id => { const el = document.getElementById(id); return el && el.getClientRects().length ? Math.round(el.getBoundingClientRect().top + scrollY) : null; };
+          const top = id => { const el = document.getElementById(id); return shows(el) ? Math.round(el.getBoundingClientRect().top + scrollY) : null; };
           out.order = ['worldstrip', 'map', 'stage', 'panel', 'roadmap'].map(top);
           const chips = () => [...document.querySelectorAll('#worldstrip .wchip[data-run]')].map(b => b.dataset.run + (b.getAttribute('aria-current') === 'true' ? ' here' : '') + (b.classList.contains('planned') ? ' planned' : ''));
           out.closed = chips();
@@ -148,6 +250,7 @@ class Design(unittest.TestCase):
           // A world that is over and in hand stays in sight, whatever the fold says.
           press(fold()); await sleep(400);
           out.kept = chips().includes('demo/world-1 here');
+          out.add = document.querySelector('#worldstrip [data-new]').textContent.trim();
         """)
         self.assertNotIn(None, seen["order"], "a section of the board is not drawn")
         self.assertEqual(seen["order"], sorted(seen["order"]), "the worlds' strip, the map, the stage, the step, then the roadmap")
@@ -159,14 +262,21 @@ class Design(unittest.TestCase):
         self.assertNotIn("demo/world-2 here", seen["picked"])
         self.assertRegex(seen["stage"], r"^1-")
         self.assertTrue(seen["kept"], "the world in hand left the strip when its fold closed")
+        self.assertEqual(seen["add"], "+ New world")
+
+    def test_the_strip_speaks_the_universes_words(self):
+        universe = self.classic()
+        universe["words"] = dict(universe.get("words") or {}, world="voyage")
+        seen, _ = walk_page(BROWSER, self.honest(), universe, budget=30000, driver=driver("""
+          out.add = document.querySelector('#worldstrip [data-new]').textContent.trim();
+          out.chip = document.querySelector('#worldstrip .wchip.here').textContent.trim();
+        """))
+        self.assertEqual(seen["error"], "", seen)
+        self.assertEqual(seen["add"], "+ New voyage")
+        self.assertIn("Voyage 2", seen["chip"])
 
     def test_an_empty_board_says_how_to_start(self):
-        state = self.honest()
-        state["record"] = {"format": 1, "runs": [], "events": []}
-        state["card"], state["packs"], state["chat"] = None, [], []
-        state["status"] = {"state": "idle", "detail": "", "at": 1760000000000, "mode": "on", "model": "a model"}
         seen, _ = self.look("""
-          const shown = id => { const el = document.getElementById(id); return !!el && el.getClientRects().length > 0; };
           const map = document.getElementById('map');
           out.welcome = map.classList.contains('welcome');
           out.words = map.textContent.replace(/\\s+/g, ' ').trim();
@@ -175,10 +285,10 @@ class Design(unittest.TestCase):
           probe.style.color = 'var(--accent)'; map.appendChild(probe);
           out.command = [code.textContent, getComputedStyle(code).color, getComputedStyle(probe).color, getComputedStyle(code.parentElement).color, getComputedStyle(code).whiteSpace];
           probe.remove();
-          out.shown = ['map', 'stage', 'panel', 'roadmap', 'worldstrip'].filter(shown);
+          out.shown = ['map', 'stage', 'panel', 'roadmap', 'worldstrip'].filter(id => shows(document.getElementById(id)));
           press(map.querySelector('button[data-start]')); await sleep(400);
           out.asked = document.getElementById('newworld').open;
-        """, state=state)
+        """, state=self.empty())
         self.assertTrue(seen["welcome"], seen)
         self.assertEqual(seen["buttons"], 1, "an empty board offers one thing to press")
         self.assertIn("No world yet.", seen["words"])
@@ -192,73 +302,102 @@ class Design(unittest.TestCase):
         self.assertEqual(seen["shown"], ["map"], "an empty board draws its welcome and nothing under it")
         self.assertTrue(seen["asked"], "the welcome's button started nothing")
 
-    def test_a_phone_shows_the_whole_board(self):
-        for width in (390, 320):
+    def test_a_first_run_with_the_packs_a_project_always_has(self):
+        # A real project is never without a pack: the plugin ships some. One is planned, one was hidden by the person.
+        base = hostile.base_state()["packs"]
+        planned, hidden = copy.deepcopy(base[2]), copy.deepcopy(base[1])
+        look = """
+          const map = document.getElementById('map');
+          out.welcome = map.classList.contains('welcome');
+          out.start = !!map.querySelector('button[data-start]');
+          out.chips = [...document.querySelectorAll('#worldstrip .wchip[data-run]')].map(b => b.dataset.run + (b.classList.contains('planned') ? ' planned' : ''));
+          out.shown = ['map', 'stage', 'panel', 'roadmap', 'worldstrip'].filter(id => shows(document.getElementById(id)));
+          const unhide = [...document.querySelectorAll('[data-unhide]')].filter(shows);
+          out.unhide = unhide.map(b => b.textContent.trim());
+          if (unhide[0]) { press(unhide[0]); await sleep(400); out.asked = (document.querySelector('#ask[open] .asktext') || {}).textContent || ''; }
+        """
+        seen, _ = self.look(look, state=self.empty([planned, hidden]))
+        self.assertTrue(seen["welcome"] and seen["start"], seen)
+        self.assertEqual(seen["chips"], ["pack:release planned"])
+        self.assertEqual(seen["shown"], ["map", "roadmap", "worldstrip"])
+        self.assertEqual(seen["unhide"], ["1 hidden"])
+        # Every pack hidden: the roadmap is out of sight, and the way to show them again is still there to press.
+        seen, _ = self.look(look, state=self.empty([hidden]))
+        self.assertTrue(seen["welcome"] and seen["start"], seen)
+        self.assertEqual(seen["shown"], ["map"])
+        self.assertEqual(seen["unhide"], ["1 hidden"], "with every pack hidden there is no way to show one again")
+        self.assertIn("hidden-one", seen["asked"])
+
+    def test_a_narrow_window_shows_the_whole_board(self):
+        # 800: the editor's own browser beside the code. 390 and 320: phones.
+        for width in (800, 390, 320):
             seen, _ = self.look("""
-              const wide = () => document.documentElement.scrollWidth;
               const top = el => Math.round(el.getBoundingClientRect().top + scrollY);
               out.width = innerWidth;
-              out.widest = [wide()];
-              out.cardFirst = top(document.querySelector('aside.now')) < top(document.getElementById('map'));
+              // The controller is part of the page: the card, the words to the chat, then the board, then where you are.
+              out.parts = ['card', 'sendbox', 'worldstrip', 'map', 'nowpanel'].map(id => shows(document.getElementById(id)) ? top(document.getElementById(id)) : null);
               out.options = [...document.querySelectorAll('#card .option')].map(b => Math.round(b.getBoundingClientRect().right));
-              out.pinned = getComputedStyle(document.querySelector('aside.now')).position;
-              // Every world, with every fold open: nothing pushes the page wider than the window.
-              const fold = document.querySelector('#worldstrip [data-fold]');
-              if (fold) { press(fold); await sleep(300); }
-              const runs = [...document.querySelectorAll('#worldstrip .wchip[data-run]')].map(b => b.dataset.run);
-              for (const run of runs) {
-                press(document.querySelector(`#worldstrip .wchip[data-run="${CSS.escape(run)}"]`)); await sleep(350);
-                document.querySelectorAll('details:not([open])').forEach(d => { d.open = true; });
-                await sleep(150);
-                out.widest.push(wide());
-              }
-              out.worlds = runs.length;
-            """, address=f"/frame?w={width}&h=800", budget=40000)
+              out.send = shows(document.getElementById('sendText'));
+              // What cuts a thing off: the nearest box above it that hides what runs past its edge.
+              const cutter = el => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (o === 'hidden' || o === 'clip') return p; if (o === 'auto' || o === 'scroll') return null; } return document.documentElement; };
+              const cut = [], shrunk = [], known = new Set();
+              let controls = 0, drawings = 0;
+              out.widest = 0;
+              const look = where => {
+                sizes(where);
+                out.widest = Math.max(out.widest, document.documentElement.scrollWidth);
+                document.querySelectorAll('button, a, input, select, summary, textarea').forEach(el => {
+                  const r = el.getBoundingClientRect(), box = cutter(el);
+                  if (!r.width || !box) return;
+                  controls += 1;
+                  const edge = box === document.documentElement ? innerWidth : box.getBoundingClientRect().right;
+                  const key = `${(el.textContent || el.id || el.name || '').trim().slice(0, 24)} in #${(el.closest('[id]') || {}).id}`;
+                  if (r.right > edge + 1 && !known.has(key)) { known.add(key); cut.push(`${key}: ${Math.round(r.right - edge)} px past the edge at ${where}`); }
+                });
+                document.querySelectorAll('svg[width]').forEach(el => {
+                  const r = el.getBoundingClientRect(), drawn = parseFloat(el.getAttribute('width'));
+                  if (!r.width || !(drawn > 60)) return;
+                  drawings += 1;
+                  const key = `svg.${el.getAttribute('class') || ''} in #${(el.closest('section, [id]') || {}).id}: drawn ${Math.round(drawn)}, shown ${Math.round(r.width)}`;
+                  if (r.width / drawn < 0.98 && !known.has(key)) { known.add(key); shrunk.push(`${key} at ${where}`); }
+                });
+              };
+              out.worlds = await everywhere(look);
+              out.cut = cut.slice(0, 20); out.shrunk = shrunk.slice(0, 20); out.small = small; out.read = read; out.controls = controls; out.drawings = drawings;
+              // The header's button cannot open what is already on the page: it brings the card into view.
+              scrollTo(0, document.documentElement.scrollHeight); await sleep(200);
+              const before = scrollY;
+              press(document.getElementById('nowtoggle')); await sleep(900);
+              out.jumped = [before, scrollY, Math.round(document.getElementById('card').getBoundingClientRect().top)];
+              out.inert = document.querySelector('aside.now').inert;
+            """, address=f"/frame?w={width}&h=800", budget=60000)
             self.assertEqual(seen["width"], width, "the frame is not as wide as asked, so the test proves nothing")
             self.assertGreaterEqual(seen["worlds"], 6)
-            self.assertLessEqual(max(seen["widest"]), width, f"at {width} px the page runs off the side: {seen['widest']}")
-            self.assertTrue(seen["cardFirst"], "on a phone the waiting card comes first")
-            self.assertEqual(seen["pinned"], "static", "on a phone the controller is part of the page")
+            self.assertGreater(seen["controls"], 300, "the walk met too few buttons and fields to prove anything")
+            self.assertGreater(seen["drawings"], 20, "the walk met too few drawings to prove anything")
+            self.assertGreater(seen["read"], 800, "the walk read too little text to prove anything")
+            self.assertNotIn(None, seen["parts"], f"at {width} px a part of the controller or of the board is not on the page: {seen['parts']}")
+            self.assertEqual(seen["parts"], sorted(seen["parts"]), f"at {width} px: the card, the words to the chat, the worlds, the map, where you are")
+            self.assertTrue(seen["send"], "the words to the chat cannot be typed")
+            self.assertLessEqual(seen["widest"], width, f"at {width} px the page runs off the side")
+            self.assertEqual(seen["cut"], [], f"at {width} px something to press is cut off")
+            self.assertEqual(seen["shrunk"], [], f"at {width} px a drawing is shown smaller than it was drawn")
+            self.assertEqual(seen["small"], [], f"at {width} px there is text under thirteen pixels")
             self.assertEqual(len(seen["options"]), 2)
             self.assertLessEqual(max(seen["options"]), width, "an option of the card runs off the side")
+            self.assertGreater(seen["jumped"][0], seen["jumped"][1], "the header's button did not bring the card into view")
+            self.assertLess(abs(seen["jumped"][2]), 200, seen["jumped"])
+            self.assertFalse(seen["inert"], "on a narrow window the controller is part of the page and takes focus")
 
     def test_no_text_is_smaller_than_thirteen_pixels(self):
         seen, _ = self.look("""
-          const small = [], known = new Set();
-          let read = 0;
-          const look = where => {
-            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-            for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-              if (!n.nodeValue.trim()) continue;
-              const el = n.parentElement;
-              if (!el || el.closest('script, style, title, #hostile-result, .sr') || !el.getClientRects().length) continue;
-              let size = parseFloat(getComputedStyle(el).fontSize);
-              // A drawing shown smaller than it was drawn shows its text smaller too.
-              if (el.ownerSVGElement && el.getScreenCTM) { const m = el.getScreenCTM(); if (m) size *= Math.hypot(m.a, m.b); }
-              read += 1;
-              if (size >= 12.95) continue;
-              const key = `${el.tagName.toLowerCase()}.${el.getAttribute('class') || ''} in #${(el.closest('[id]') || {}).id}`;
-              if (!known.has(key) && small.length < 25) { known.add(key); small.push(`${key}: ${size.toFixed(1)} px "${n.nodeValue.trim().slice(0, 24)}" at ${where}`); }
-            }
-          };
-          const unfold = async () => { document.querySelectorAll('details:not([open])').forEach(d => { d.open = true; }); await sleep(150); };
-          look('load');
-          await unfold(); look('load, unfolded');
-          const fold = document.querySelector('#worldstrip [data-fold]');
-          if (fold) { press(fold); await sleep(300); }
-          const runs = [...document.querySelectorAll('#worldstrip .wchip[data-run]')].map(b => b.dataset.run);
-          for (const run of runs) {
-            press(document.querySelector(`#worldstrip .wchip[data-run="${CSS.escape(run)}"]`)); await sleep(350);
-            await unfold(); look(run);
-            const stops = document.querySelectorAll('#map .stop').length;
-            for (let i = 0; i < stops && i < 6; i += 1) { const stop = document.querySelectorAll('#map .stop')[i]; if (!stop) break; press(stop); await sleep(250); await unfold(); look(`${run}, stage ${i}`); }
-          }
+          out.worlds = await everywhere(sizes);
           // The dialogs and the menus.
-          for (const id of ['infoBtn', 'agent']) { const el = document.getElementById(id); if (el) { press(el); await sleep(250); await unfold(); look(id); document.querySelectorAll('dialog[open]').forEach(d => d.close()); } }
+          for (const id of ['infoBtn', 'agent']) { const el = document.getElementById(id); if (el) { press(el); await sleep(250); await unfold(); sizes(id); document.querySelectorAll('dialog[open]').forEach(d => d.close()); } }
           const add = document.querySelector('#worldstrip [data-new]');
-          if (add) { press(add); await sleep(300); look('new world'); document.querySelectorAll('dialog[open]').forEach(d => d.close()); }
-          document.getElementById('searchBox').value = 'a'; document.getElementById('searchBox').dispatchEvent(new Event('input', { bubbles: true })); await sleep(250); look('search');
-          out.small = small; out.read = read; out.worlds = runs.length;
+          if (add) { press(add); await sleep(300); sizes('new world'); document.querySelectorAll('dialog[open]').forEach(d => d.close()); }
+          document.getElementById('searchBox').value = 'a'; document.getElementById('searchBox').dispatchEvent(new Event('input', { bubbles: true })); await sleep(250); sizes('search');
+          out.small = small; out.read = read;
         """, budget=60000)
         self.assertGreater(seen["read"], 800, "the walk read too little text to prove anything")
         self.assertGreaterEqual(seen["worlds"], 6)
@@ -292,6 +431,19 @@ class Design(unittest.TestCase):
         self.assertRegex(seen["back"][0], r'^"?Atkinson Hyperlegible Next"?, ')
         self.assertEqual(seen["back"][1:], ["true", "legible"])
 
+    def test_the_typefaces_button_says_what_it_is_before_the_board_has_a_state(self):
+        # A server that never gives a state: the button is drawn by the page alone, and must already say its part.
+        seen, _ = walk_page(BROWSER, ["not", "a", "state"], self.classic(), budget=30000, driver=driver("""
+          const button = document.getElementById('fontBtn');
+          out.button = [button.getAttribute('aria-pressed'), button.title, button.getAttribute('aria-label')];
+          out.drawn = !!document.querySelector('#card .option, #map.welcome');
+        """))
+        self.assertEqual(seen["error"], "", seen)
+        self.assertFalse(seen["drawn"], "the board was drawn, so the test proves nothing")
+        self.assertEqual(seen["button"][0], "true")
+        self.assertIn("Atkinson Hyperlegible", seen["button"][1])
+        self.assertEqual(seen["button"][2], "Typeface")
+
     def test_a_new_card_is_said_aloud_and_a_closed_controller_takes_no_focus(self):
         seen, _ = self.look("""
           const say = document.getElementById('announce');
@@ -300,39 +452,70 @@ class Design(unittest.TestCase):
           out.box = [say.getBoundingClientRect().width, say.getBoundingClientRect().height].map(Math.round);
           const aside = document.querySelector('aside.now');
           const isOpen = () => document.body.classList.contains('now-open');
+          if (!isOpen()) { press(document.getElementById('nowtoggle')); await sleep(400); }
           out.states = [[isOpen(), aside.inert]];
           press(document.getElementById('nowtoggle')); await sleep(400);
           out.states.push([isOpen(), aside.inert]);
-          press(document.getElementById('nowtoggle')); await sleep(400);
+          // Closed, the key for the words to the chat opens it: a field that takes no focus cannot be typed in.
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true })); await sleep(400);
           out.states.push([isOpen(), aside.inert]);
-          out.handle = document.getElementById('nowhandle') ? document.getElementById('nowhandle').getClientRects().length : 0;
+          out.typing = document.activeElement && document.activeElement.id;
+          out.handle = shows(document.getElementById('nowhandle'));
         """)
         self.assertIn("Probing many services", seen["said"])
         self.assertEqual(seen["polite"], "polite")
         self.assertEqual(seen["box"], [1, 1], "the line for a screen reader is in sight")
-        for is_open, is_inert in seen["states"]:
-            self.assertEqual(is_inert, not is_open, f"open {is_open}, takes no focus {is_inert}: {seen['states']}")
-        self.assertEqual(sorted(is_open for is_open, _ in seen["states"]), [False, True, True] if seen["states"][0][0] else [False, False, True])
-        self.assertEqual(seen["handle"], 0, "two things open the controller")
+        self.assertEqual(seen["states"], [[True, False], [False, True], [True, False]], "open, closed, and opened again by the key")
+        self.assertEqual(seen["typing"], "sendText", "the key for the words to the chat reached no field")
+        self.assertFalse(seen["handle"], "two things open the controller")
+
+    def test_what_is_pressed_is_a_button_and_what_is_not_is_not(self):
+        seen, _ = self.look("""
+          const odd = [], known = new Set();
+          const counts = { stops: 0, tiles: 0, blocks: 0, plain: 0 };
+          const look = where => {
+            for (const [name, selector] of [['stops', '#map .stop'], ['tiles', '#roadmap .tile[data-run]'], ['blocks', '#stage .block']]) {
+              document.querySelectorAll(selector).forEach(el => {
+                const isButton = el.getAttribute('role') === 'button', takesFocus = el.getAttribute('tabindex') === '0';
+                const opens = name !== 'blocks' || !!el.dataset.jump;
+                if (opens) counts[name] += 1; else counts.plain += 1;
+                const title = ((el.querySelector('title') || {}).textContent || '').slice(0, 30);
+                const key = `${name} "${title}"`;
+                if ((isButton !== opens || takesFocus !== opens || (opens && !title)) && !known.has(key)) { known.add(key); odd.push(`${key}: opens ${opens}, button ${isButton}, focus ${takesFocus} at ${where}`); }
+              });
+            }
+          };
+          out.worlds = await everywhere(look);
+          out.odd = odd.slice(0, 20); out.counts = counts;
+          const fields = [...document.querySelectorAll('input:not([type=hidden]):not([type=radio]):not([type=checkbox]), textarea, select')].filter(shows);
+          out.fields = fields.length;
+          out.unnamed = fields.filter(el => !el.getAttribute('aria-label') && !(el.labels && el.labels.length) && !el.title).map(el => `${el.tagName.toLowerCase()}#${el.id || el.name} in #${(el.closest('[id]') || {}).id}`);
+        """, budget=60000)
+        self.assertGreaterEqual(seen["worlds"], 6)
+        for name, least in (("stops", 5), ("tiles", 5), ("blocks", 5), ("plain", 0)):
+            self.assertGreater(seen["counts"][name], least, f"the walk met too few {name} to prove anything")
+        self.assertEqual(seen["odd"], [], "a thing that opens something is no button to the keyboard and the reader, or a thing that opens nothing is")
+        self.assertGreater(seen["fields"], 5)
+        self.assertEqual(seen["unnamed"], [], "a field with no name for a screen reader")
 
     def test_the_keyboard_keeps_its_place_through_a_drawing(self):
         seen, _ = self.look("""
-          const roles = selector => { const all = [...document.querySelectorAll(selector)]; return [all.length, all.filter(el => el.getAttribute('role') === 'button' && el.getAttribute('tabindex') === '0').length]; };
-          out.roles = { stops: roles('#map .stop'), tiles: roles('#roadmap .tile[data-run]'), blocks: roles('#stage .block') };
-          const names = ['searchBox', 'sendText'].map(id => document.getElementById(id).getAttribute('aria-label'));
-          out.unnamed = names.filter(name => !name).length + [...document.querySelectorAll('#panel textarea, #panel input[type=text], #card input[type=text]')].filter(el => !el.getAttribute('aria-label') && !el.labels.length).length;
           const held = {};
-          for (const [name, selector] of [['stop', '#map .stop'], ['tile', '#roadmap .tile[data-run]'], ['block', '#stage .block'], ['chip', '#worldstrip .wchip[data-run]']]) {
+          let base = 17;
+          for (const [name, selector] of [['stop', '#map .stop'], ['tile', '#roadmap .tile[data-run]'], ['block', '#stage .block[data-jump]:not([data-jump=""])'], ['chip', '#worldstrip .wchip[data-run]']]) {
             const el = [...document.querySelectorAll(selector)].pop();
             el.focus();
             const mark = el.dataset.level || el.dataset.run || el.dataset.jump;
             const was = document.activeElement === el;
-            // A change of the text size is one of the things every section is drawn again for.
-            document.documentElement.style.setProperty('--base', name.length % 2 ? '19px' : '18px');
+            // A change of the text size is one of the things every section is drawn again for: a new size each time.
+            base += 1;
+            document.documentElement.style.setProperty('--base', base + 'px');
             window.dispatchEvent(new Event('resize'));
-            await sleep(700);
+            // Until the section has been drawn again: the thing that had the focus is then no longer on the page.
+            for (let i = 0; i < 60 && document.contains(el); i += 1) await sleep(100);
+            await sleep(200);
             const now = document.activeElement;
-            held[name] = [was, !document.contains(el), !!now && now.matches(selector) && (now.dataset.level || now.dataset.run || now.dataset.jump) === mark];
+            held[name] = [was, !document.contains(el), !!now && now !== el && now.matches(selector) && (now.dataset.level || now.dataset.run || now.dataset.jump) === mark];
           }
           out.held = held;
           // The key a button answers to answers here too.
@@ -341,15 +524,12 @@ class Design(unittest.TestCase):
           stop.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
           await sleep(400);
           out.entered = [(document.querySelector('#panel .stephead .lvl') || {}).textContent, stop.dataset.level];
-        """, budget=40000)
-        for name, (found, with_role) in seen["roles"].items():
-            self.assertGreater(found, 0, name)
-            self.assertEqual(with_role, found, f"{name}: something that is pressed is not a button to the keyboard and the reader")
-        self.assertEqual(seen["unnamed"], 0, "a field with no name for a screen reader")
+        """, budget=60000)
+        self.assertEqual(sorted(seen["held"]), ["block", "chip", "stop", "tile"])
         for name, (was, redrawn, kept) in seen["held"].items():
             self.assertTrue(was, f"the {name} took no focus")
-            self.assertTrue(kept, f"the {name} lost the keyboard's focus when its section was drawn again (drawn again: {redrawn})")
-        self.assertTrue(any(redrawn for _, redrawn, _ in seen["held"].values()), "nothing was drawn again, so the test proves nothing")
+            self.assertTrue(redrawn, f"the {name}'s section was not drawn again, so the test proves nothing")
+            self.assertTrue(kept, f"the {name} lost the keyboard's focus when its section was drawn again")
         self.assertEqual(seen["entered"][0], seen["entered"][1])
 
 
