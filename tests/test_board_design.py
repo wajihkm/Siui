@@ -152,6 +152,26 @@ class Rules(unittest.TestCase):
         self.assertGreater(len(sizes), 60, "the rules were not read")
         self.assertEqual([size for size in sizes if float(size) < 13], [])
 
+    def test_the_worlds_icons_are_one_set_in_one_colour(self):
+        text = page_text()
+        block = text[text.index("const BASE_WORLD_ICONS = {"):text.index("let WORLD_ICONS")]
+        icons = dict(re.findall(r"^\s+(\w+): \{ name: '[^']+', svg: '(.*)' \},$", block, re.M))
+        self.assertEqual(len(icons), 15, sorted(icons))
+        for kind, drawing in icons.items():
+            # One colour, the one of the words it stands beside or of the world's state; cuts in the ground's colour.
+            self.assertEqual(re.findall(r"#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(", drawing), [], f"{kind} carries a colour of its own")
+            painted = set(re.findall(r'(?:fill|stroke)="([^"]+)"', drawing))
+            self.assertLessEqual(painted, {"currentColor", "var(--ground)", "none"}, kind)
+            self.assertIn("currentColor", painted, kind)
+            # Nothing thinner than 2 units of the 24 grid: a stroke that is a line of the drawing, not a softened corner.
+            for width in re.findall(r'fill="none" stroke="[^"]+" stroke-width="([0-9.]+)"', drawing) + re.findall(r'<path d="M[^"]*" stroke="[^"]+" stroke-width="([0-9.]+)"', drawing):
+                self.assertGreaterEqual(float(width), 2, f"{kind} has a line of {width}")
+        # Every kind the rule can name has a drawing, and the fallback too.
+        named = re.findall(r"^\s+\['(\w+)', /\^", text[text.index("const WORLD_KINDS = ["):text.index("const worldIconOf")], re.M)
+        self.assertEqual(len(named), 13)
+        self.assertLessEqual(set(named) | {"adhoc", "side"}, set(icons))
+        self.assertEqual(set(named) | {"adhoc", "side"}, set(icons), "a drawing no world can ever wear")
+
     def test_the_page_names_one_command(self):
         self.assertEqual(re.findall(r"/game\b", page_text()), [], "the page still names the command by its old name")
 
@@ -271,6 +291,52 @@ class Design(unittest.TestCase):
         self.assertEqual(len(seen["shut"]), len(seen["closed"]) + 1)
         self.assertEqual(seen["again"][:2], ["demo/world-1 here", "demo/world-3"])
         self.assertEqual(seen["add"], "+ New world")
+
+    def test_a_world_wears_the_icon_of_its_kind(self):
+        # A pack's name, and the icon its world wears. The last four are names that hold a kind's letters inside
+        # another word: "build" in rebuild, "ui" in quickly, "test" in latest, "lock" in clock, "port" in portfolio.
+        kinds = (("world-1-scaffold", "blocks"), ("init-laravel-proj", "blocks"), ("hardening", "shield"), ("world-4-theme", "palette"),
+                 ("world-7-main-project-style", "palette"), ("world-5-ux", "cursor"), ("world-6-extra-ui-features", "cursor"), ("security-review", "magnifier"),
+                 ("world-3-test", "flask"), ("privacy_and_auth", "lock"), ("world-13-release", "rocket"), ("world-9-forks", "branch"),
+                 ("world-14-support-copilot-plugins", "puzzle piece"), ("world-15-windows", "screen"), ("write-the-docs", "page"), ("polish", "plant"),
+                 ("ad-hoc", "bolt"), ("rebuild-quickly", "bolt"), ("latest-contest", "bolt"), ("blockchain-clock", "bolt"), ("portfolio-shipping", "bolt"))
+        state = self.honest()
+        for at, (pack, _) in enumerate(kinds):
+            world = 10 + at
+            state["record"]["runs"].append({"id": f"demo/world-{world}", "target": "demo", "pack": pack, "world": world, "startedAt": "2026-10-12", "finishedAt": "2026-10-13",
+                                            "levels": {f"{world}-1": "done"}, "levelTitles": {f"{world}-1": "One"}, "levelCounts": {f"{world}-1": 1}, "plan": [], "decisions": []})
+        seen, board = self.look("""
+          press(document.querySelector('#worldstrip [data-fold]')); await sleep(400);
+          const worn = el => ((el.querySelector('svg title') || {}).textContent || '');
+          out.chips = [...document.querySelectorAll('#worldstrip .wchip[data-run]')].map(b => [b.dataset.run, worn(b)]);
+          // In the strip the icon takes the colour of its place: dim, and the accent on the world in hand.
+          const tone = b => getComputedStyle(b.querySelector('.ico')).color;
+          const probe = name => { const i = document.createElement('i'); i.style.color = `var(${name})`; document.body.appendChild(i); const c = getComputedStyle(i).color; i.remove(); return c; };
+          out.tones = [tone(document.querySelector('#worldstrip .wchip.here')) === probe('--accent'), tone(document.querySelector('#worldstrip .wchip:not(.here)[data-run]')) === probe('--dim')];
+          // On the roadmap the colour and the ground are written into the drawing, so it stands alone in an export.
+          const tiles = [...document.querySelectorAll('#roadmap .tile[data-run]')];
+          out.tiles = tiles.length;
+          out.icons = tiles.filter(t => t.querySelector('.wicon')).length;
+          out.loose = tiles.filter(t => /currentColor|var\(--ground\)/.test((t.querySelector('.wicon') || t).innerHTML)).length;
+          out.side = worn(document.querySelector('#worldstrip .wchip[data-run="demo/side"]'));
+          press(document.querySelector('#exportMenu > summary')); await sleep(200);
+          press(document.querySelector('[data-export="svg"]'));
+          for (let i = 0; i < 40 && !document.getElementById('toast').classList.contains('show'); i += 1) await sleep(100);
+          await sleep(300);
+        """, state=state, budget=40000)
+        worn = dict(seen["chips"])
+        for at, (pack, icon) in enumerate(kinds):
+            self.assertEqual(worn.get(f"demo/world-{10 + at}"), icon, pack)
+        self.assertEqual(seen["side"], "signpost")
+        self.assertEqual(seen["tones"], [True, True], "the strip's icons do not take the colour of their place")
+        self.assertGreater(seen["tiles"], 20)
+        self.assertEqual(seen["icons"], seen["tiles"], "a tile without its world's icon")
+        self.assertEqual(seen["loose"], 0, "a tile's icon leaves its colour to the page: an export would lose it")
+        poster = board.exports.get("svg", "")
+        self.assertIn("<svg", poster)
+        # The poster is that drawing, copied: no colour of it is left for a page to give (a mark that says "the colour
+        # of my group" has its group's colour written beside it, and is not one of the worlds' icons).
+        self.assertEqual(re.findall(r"var\(--|color-mix\(", poster), [], "the exported roadmap leans on the page for a colour")
 
     def test_the_strip_speaks_the_universes_words(self):
         universe = self.classic()

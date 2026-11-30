@@ -9,6 +9,7 @@
   :root {
     --bg: #f4f3f0; --panel: #ffffff; --text: #211f1c; --dim: #5d5852; --line: #e4e0da;
     --accent: #6d28d9; --accent-soft: #efeafd; --on-accent: #ffffff; --on-done: #ffffff; --out: #2f7d5b; --done: var(--out); --dash: #6f6a63; --warn: #8a4f0a; --warn-bg: #fdf3e3; --wait: var(--accent); --wait-glow: rgba(109, 40, 217, .42); --bug: #b3261e; --road: #ecdcb8; --road-edge: #d2bd8b; --road-line: rgba(255, 255, 255, .9); --grass: #7cc46a; --field: #d9efcf; --field-dark: #a9d696; --stone: #efe3c8; --stone-2: #e3d2ae; --stone-3: #f7eedb; --stone-edge: #c9b48c;
+    --ground: var(--panel);
     --font-system: system-ui, -apple-system, "Segoe UI", sans-serif;
     --font: "Atkinson Hyperlegible Next", var(--font-system);
     /* The theme: set by the page from the configuration's theme block. */
@@ -455,7 +456,9 @@
   #worldstrip { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .wchip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 13px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 15px; cursor: pointer; }
   .wchip small { font-size: 13px; color: var(--dim); }
-  .wchip .ico { display: inline-flex; }
+  .wchip .ico { display: inline-flex; color: var(--dim); }
+  .wchip.here { --ground: var(--accent-soft); }
+  .wchip.here .ico { color: var(--accent); }
   .wchip.here { border-color: var(--accent); background: var(--accent-soft); font-weight: 650; }
   .wchip.planned { border-style: dashed; }
   .wchip.fold, .wchip.new { color: var(--dim); }
@@ -1004,7 +1007,7 @@
     flag: '<path d="M-7,10 v-20" stroke="var(--out)" stroke-width="2.2" stroke-linecap="round"/><rect x="-6" y="-10" width="13" height="9" rx="1" fill="var(--out)"/><rect x="-6" y="-10" width="4.3" height="4.5" fill="var(--panel)" fill-opacity=".6"/><rect x="2.7" y="-5.5" width="4.3" height="4.5" fill="var(--panel)" fill-opacity=".6"/>',
     start: '<path d="M-5,-8 l12,8 l-12,8 z" fill="var(--dim)"/>',
     abandoned: '<path d="M-9,9 L5,-6" stroke="var(--dim)" stroke-width="2.2" stroke-linecap="round"/><path d="M5,-6 l6,4 l-9,5 z" fill="var(--dim)"/><path d="M-11,11 h22" stroke="var(--dim)" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="3 3"/>',
-    side: '<path d="M-5,-3 v-3 a5,5 0 0 1 10,0 v3" fill="none" stroke="#78350f" stroke-width="2.2" stroke-linecap="round"/><path d="M-9,-3 h18 v11 a2.5,2.5 0 0 1 -2.5,2.5 h-13 a2.5,2.5 0 0 1 -2.5,-2.5 z" fill="#d97706" stroke="#78350f" stroke-width="1.2"/><path d="M-9,-3 h18 v4.5 h-18 z" fill="#b45309"/><rect x="-2" y="0" width="4" height="4" rx="1" fill="#fde68a" stroke="#78350f" stroke-width=".8"/>',
+    side: '<rect x="-1.3" y="-11" width="2.6" height="22" rx="1.3" fill="currentColor"/><path d="M-6.5,-9 H5 L9.4,-6 L5,-3 H-6.5 Z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/><path d="M6.5,0.4 H-5 L-9.4,3.4 L-5,6.4 H6.5 Z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/>',
     fork: '<path d="M0,11 v-9 M0,2 l-7,-9 M0,2 l7,-9" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" fill="none"/><circle cx="-7" cy="-8" r="2.4" fill="currentColor"/><circle cx="7" cy="-8" r="2.4" fill="currentColor"/>',
     queue: '<rect x="-10" y="-10" width="20" height="20" rx="3" fill="#e2e8f0" stroke="#475569" stroke-width="1.4"/><path d="M-5,-6 h10 M-5,6 h10 M-4,-6 c0,4 3,5 4,6 c1,1 4,2 4,6 M4,-6 c0,4 -3,5 -4,6 c-1,1 -4,2 -4,6" fill="none" stroke="#475569" stroke-width="1.5" stroke-linecap="round"/><path d="M-2,-4 h4 l-2,3 z" fill="#f59e0b"/>',
     skip: '<rect x="-10" y="-11" width="20" height="7" rx="1.5" fill="#15803d"/><rect x="-7" y="-4" width="14" height="15" rx="1" fill="#16a34a"/><rect x="-2" y="-4" width="3" height="15" fill="#4ade80" fill-opacity=".6"/><path d="M0,0 v7 M-3,4 l3,3 l3,-3" fill="none" stroke="#052e16" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -1012,17 +1015,28 @@
     tick: '<circle r="7" fill="var(--out)"/><path d="M-3.5,0 l2.5,2.5 l5,-5" fill="none" stroke="var(--panel)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
   };
   let GLYPHS = { ...BASE_GLYPHS };
-  /** What a world is about, from its pack's name: a game-like icon per type. */
+  /**
+   * What a world is about: one icon per kind of work. One construction for all of them: a solid shape in one colour
+   * (`currentColor`: the colour of the words it stands beside, or of the world's state), cuts in the colour of the
+   * ground it stands on (`var(--ground)`), nothing thinner than 2 units of the 24 grid, so each holds at 16 px.
+   * A universe may bring its own drawing for a kind, in its own colours.
+   */
   const BASE_WORLD_ICONS = {
-    scaffold: { name: 'blocks', svg: '<rect x="-10.5" y="0.5" width="9.5" height="9" rx="1.5" fill="#f59e0b" stroke="#92400e" stroke-width="1.2"/><rect x="1" y="0.5" width="9.5" height="9" rx="1.5" fill="#f59e0b" stroke="#92400e" stroke-width="1.2"/><rect x="-4.75" y="-9.5" width="9.5" height="9" rx="1.5" fill="#fbbf24" stroke="#92400e" stroke-width="1.2"/>' },
-    hardening: { name: 'shield', svg: '<path d="M0,-10 l9,3.5 v5 c0,5 -4,9 -9,11.5 c-5,-2.5 -9,-6.5 -9,-11.5 v-5 z" fill="#3b82f6"/><path d="M-4,0 l3,3 l5,-6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' },
-    theme: { name: 'palette', svg: '<path d="M0,-10 a10,10 0 1 0 0,20 c2,0 2,-3 1,-4 c-1,-2 1,-3 3,-3 h2 a4,4 0 0 0 4,-4 a10,10 0 0 0 -10,-9 z" fill="#fde7c3" stroke="#a16207" stroke-width="1"/><circle cx="-4" cy="-4" r="1.8" fill="#ef4444"/><circle cx="1" cy="-6" r="1.8" fill="#eab308"/><circle cx="-6" cy="1.5" r="1.8" fill="#3b82f6"/><circle cx="-2" cy="5" r="1.8" fill="#16a34a"/>' },
-    ux: { name: 'pointer', svg: '<rect x="-11" y="-8" width="19" height="11" rx="5.5" fill="#3b82f6"/><rect x="-7.5" y="-4.5" width="8" height="4" rx="2" fill="#fff" opacity=".9"/><path d="M1,-2 l0,12 l3.5,-3 l2.5,5 l2,-1 l-2.5,-5 l4.5,0 z" fill="#fff" stroke="#1e293b" stroke-width="1.3" stroke-linejoin="round"/>' },
-    review: { name: 'magnifier', svg: '<circle cx="-2" cy="-2" r="7" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="2.2"/><path d="M3,3 l7,7" stroke="#1d4ed8" stroke-width="3" stroke-linecap="round"/>' },
-    test: { name: 'flask', svg: '<path d="M-3,-10 h6 v6 l6,11 a1.5,1.5 0 0 1 -1.3,2.3 h-15.4 a1.5,1.5 0 0 1 -1.3,-2.3 l6,-11 z" fill="#d9f99d" stroke="#4d7c0f" stroke-width="1.4"/><path d="M-6.5,2 h13" stroke="#4d7c0f" stroke-width="1.4"/>' },
-    security: { name: 'lock', svg: '<rect x="-8" y="-2" width="16" height="12" rx="2.5" fill="#f59e0b"/><path d="M-5,-2 v-3 a5,5 0 0 1 10,0 v3" fill="none" stroke="#f59e0b" stroke-width="2.5"/><circle cx="0" cy="4" r="1.6" fill="#78350f"/>' },
-    grow: { name: 'plant', svg: '<path d="M0,11 c0,-5 0.5,-9 1,-12" fill="none" stroke="#1e8a4c" stroke-width="2.6" stroke-linecap="round"/><path d="M1,-1 c-1,-7 -6,-10 -11.5,-10 c0,6 3,10.5 11.5,10" fill="#1e8a4c"/><path d="M0.5,-1.5 c-3,-4 -6,-6 -9,-7" fill="none" stroke="var(--panel)" stroke-width="1.2" stroke-linecap="round"/><path d="M1,-1 c0,-9 5,-13 11.5,-13 c0.5,8 -3,13 -11.5,13" fill="#1e8a4c"/><path d="M1.5,-1.5 c2.5,-5 6,-8 9.5,-10" fill="none" stroke="var(--panel)" stroke-width="1.2" stroke-linecap="round"/>' },
-    adhoc: { name: 'gear', svg: '<path d="M0,-11 l2,0 l0.6,2.4 a7,7 0 0 1 2.2,0.9 l2.1,-1.3 l1.4,1.4 l-1.3,2.1 a7,7 0 0 1 0.9,2.2 l2.4,0.6 l0,2 l-2.4,0.6 a7,7 0 0 1 -0.9,2.2 l1.3,2.1 l-1.4,1.4 l-2.1,-1.3 a7,7 0 0 1 -2.2,0.9 l-0.6,2.4 l-2,0 l-0.6,-2.4 a7,7 0 0 1 -2.2,-0.9 l-2.1,1.3 l-1.4,-1.4 l1.3,-2.1 a7,7 0 0 1 -0.9,-2.2 l-2.4,-0.6 l0,-2 l2.4,-0.6 a7,7 0 0 1 0.9,-2.2 l-1.3,-2.1 l1.4,-1.4 l2.1,1.3 a7,7 0 0 1 2.2,-0.9 z" fill="#64748b"/><circle r="3" fill="var(--panel)"/>' },
+    scaffold: { name: 'blocks', svg: '<rect x="-10" y="1" width="9" height="9" rx="2" fill="currentColor"/><rect x="1" y="1" width="9" height="9" rx="2" fill="currentColor"/><rect x="-4.5" y="-10" width="9" height="9" rx="2" fill="currentColor"/>' },
+    hardening: { name: 'shield', svg: '<path d="M0,-10.5 L9,-7 V-1 C9,5 5,9 0,11 C-5,9 -9,5 -9,-1 V-7 Z" fill="currentColor"/><path d="M-4.2,0 l3,3 l5.4,-6" fill="none" stroke="var(--ground)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' },
+    theme: { name: 'palette', svg: '<path d="M0,-10 a10,10 0 1 0 0,20 c2.2,0 2.6,-2.2 1.6,-3.6 c-1.2,-1.8 0,-3.4 2.2,-3.4 h1.7 a4.5,4.5 0 0 0 4.5,-4.5 C10,-6.2 5.5,-10 0,-10 z" fill="currentColor"/><circle cx="-5" cy="-3.6" r="2.1" fill="var(--ground)"/><circle cx="0.8" cy="-6" r="2.1" fill="var(--ground)"/><circle cx="-5.2" cy="2.6" r="2.1" fill="var(--ground)"/>' },
+    ux: { name: 'cursor', svg: '<path d="M-6,-10 V7 L-1.8,3.2 L1.2,10 L4.4,8.6 L1.5,2 H7.5 Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>' },
+    review: { name: 'magnifier', svg: '<circle cx="-2" cy="-2" r="6.4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M3.4,3.4 L9.4,9.4" stroke="currentColor" stroke-width="3.8" stroke-linecap="round"/>' },
+    test: { name: 'flask', svg: '<path d="M-4,-10.6 h8 v2.2 h-1.2 v4.6 l6.6,10.4 a2.1,2.1 0 0 1 -1.8,3.2 h-15.2 a2.1,2.1 0 0 1 -1.8,-3.2 l6.6,-10.4 v-4.6 h-1.2 z" fill="currentColor"/><path d="M-0.9,-8 h1.8 v4.9 l2.9,4.6 h-7.6 l2.9,-4.6 z" fill="var(--ground)"/>' },
+    security: { name: 'lock', svg: '<rect x="-8" y="-1.5" width="16" height="12" rx="3" fill="currentColor"/><path d="M-5,-1 v-4 a5,5 0 0 1 10,0 v4" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="0" cy="3.2" r="1.9" fill="var(--ground)"/><rect x="-0.95" y="3.2" width="1.9" height="4" rx="0.9" fill="var(--ground)"/>' },
+    release: { name: 'rocket', svg: '<g transform="rotate(38)"><path d="M0,-11.5 C4.6,-7.5 5.4,-2 5.4,3.2 H-5.4 C-5.4,-2 -4.6,-7.5 0,-11.5 Z" fill="currentColor"/><path d="M-5.4,-0.5 L-9.4,5.2 V7.6 H-5.4 Z M5.4,-0.5 L9.4,5.2 V7.6 H5.4 Z" fill="currentColor"/><path d="M-2.6,5 H2.6 L0,10.8 Z" fill="currentColor"/><circle cx="0" cy="-3.4" r="2.1" fill="var(--ground)"/></g>' },
+    fork: { name: 'branch', svg: '<path d="M-5,-5 V5" stroke="currentColor" stroke-width="2.6"/><path d="M6,-1 C6,4.5 -5,1 -5,5.5" fill="none" stroke="currentColor" stroke-width="2.6"/><circle cx="-5" cy="-7.4" r="3.1" fill="currentColor"/><circle cx="-5" cy="7.4" r="3.1" fill="currentColor"/><circle cx="6" cy="-3.4" r="3.1" fill="currentColor"/>' },
+    plugin: { name: 'puzzle piece', svg: '<path d="M-9.5,-4 H-3.8 a3.3,3.3 0 1 1 5.6,0 H7 V1.2 a3.3,3.3 0 1 1 0,5.6 V11 H-9.5 Z" fill="currentColor"/>' },
+    platform: { name: 'screen', svg: '<rect x="-10.5" y="-9.5" width="21" height="15" rx="2.6" fill="currentColor"/><rect x="-8" y="-7" width="16" height="10" rx="1" fill="var(--ground)"/><rect x="-1.6" y="5" width="3.2" height="3.6" fill="currentColor"/><rect x="-6" y="8" width="12" height="2.6" rx="1.3" fill="currentColor"/>' },
+    docs: { name: 'page', svg: '<path d="M-7.5,-10.5 H2.5 L8,-5 V8.5 a2,2 0 0 1 -2,2 H-5.5 a2,2 0 0 1 -2,-2 Z" fill="currentColor"/><path d="M-3.6,-0.4 H4.2 M-3.6,4.4 H4.2" stroke="var(--ground)" stroke-width="2" stroke-linecap="round"/>' },
+    grow: { name: 'plant', svg: '<path d="M0,11 V-1" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M0,-1 C-1,-7 -5,-10.5 -10.5,-10.5 C-10.5,-4.5 -7,-1 0,-1 Z" fill="currentColor"/><path d="M0,3.5 C0.5,-2.5 4.5,-6 10.5,-6 C10.5,0 7,3.5 0,3.5 Z" fill="currentColor"/>' },
+    side: { name: 'signpost', svg: '<rect x="-1.3" y="-11" width="2.6" height="22" rx="1.3" fill="currentColor"/><path d="M-6.5,-9 H5 L9.4,-6 L5,-3 H-6.5 Z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/><path d="M6.5,0.4 H-5 L-9.4,3.4 L-5,6.4 H6.5 Z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/>' },
+    adhoc: { name: 'bolt', svg: '<path d="M2.6,-10.6 L-7.2,2 H-1 L-2.8,10.6 L7.2,-2.4 H1 Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>' },
   };
   let WORLD_ICONS = { ...BASE_WORLD_ICONS };
 
@@ -1100,6 +1114,8 @@
     const toggle = obj(set.toggle), toggleSvg = safeSvg(toggle.svg);
     U = { name: plainText(set.name) || 'classic', title: plainText(set.title) || 'Classic', words: { ...DEFAULT_WORDS, ...safeMap(set.words, plainText) }, palette: obj(set.palette), shapes, voice: safeMap(set.voice, plainText), statuses: safeMap(set.statuses, plainText), toggle: toggleSvg ? { name: plainText(toggle.name) || 'Controller', svg: toggleSvg } : CLASSIC_TOGGLE };
     GLYPHS = { ...BASE_GLYPHS, ...safeMap(set.glyphs, safeSvg) };
+    const ownGlyphs = safeMap(set.glyphs, safeSvg);
+    if (ownGlyphs.side && !worlds.side) worlds.side = { name: 'side quests', svg: ownGlyphs.side };
     WORLD_ICONS = { ...BASE_WORLD_ICONS, ...worlds };
     const events = safeMap(set.events, plainText);
     Object.keys(KINDS).forEach(k => { KINDS[k].game = events[k] || BASE_GAME[k]; });
@@ -1186,19 +1202,39 @@
     const name = e.target.value, title = e.target.selectedOptions[0] ? e.target.selectedOptions[0].textContent : name;
     if (await post('/universe', { name })) toast(`Universe: ${title}`);
   });
+  /**
+   * Which kind a world is, from its pack's name and a planned pack's title, word by word: "ui" is a word of "extra-ui-features"
+   * and not two letters inside "build" or "require". The first kind that has a word wins, in this order; a world
+   * that names none is ad-hoc work.
+   */
+  const WORLD_KINDS = [
+    ['scaffold', /^(scaffold\w*|setup|init\w*|bootstrap\w*|build|skeleton)$/],
+    ['hardening', /^(harden\w*|robust\w*|fail\w*|resilien\w*)$/],
+    ['theme', /^(theme\w*|styl\w*|look|colou?rs?|brand\w*)$/],
+    ['ux', /^(ux|ui|design\w*|layout\w*|usab\w*)$/],
+    ['review', /^(review\w*|audit\w*)$/],
+    ['test', /^(tests?|testing|qa|checks?)$/],
+    ['security', /^(secur\w*|locks?|privacy|auth|authentication|authorization)$/],
+    ['release', /^(releas\w*|publish\w*|deploy\w*|launch\w*|ship)$/],
+    ['fork', /^(forks?|branch\w*|merg\w*|git)$/],
+    ['plugin', /^(plugins?|extensions?|integrat\w*|addons?)$/],
+    ['platform', /^(windows|mac|macos|linux|platforms?|ports?|porting|desktop|mobile|android|ios)$/],
+    ['docs', /^(docs?|document\w*|readme|guides?|writing|manual)$/],
+    ['grow', /^(grow\w*|improv\w*|enhanc\w*|polish\w*|garden\w*|explor\w*|research\w*)$/],
+  ];
   const worldIconOf = r => {
-    const name = (r && r.pack) || '';
-    const title = (r && r.isPack && r.title) || '';
-    const text = (name + ' ' + title).toLowerCase();
-    if (/scaffold|new project|setup|build/.test(text)) return 'scaffold';
-    if (/harden|robust|fail/.test(text)) return 'hardening';
-    if (/theme|style|look/.test(text)) return 'theme';
-    if (/ux|ui|design|layout/.test(text)) return 'ux';
-    if (/review|audit/.test(text)) return 'review';
-    if (/test|qa|check/.test(text)) return 'test';
-    if (/secur|lock/.test(text)) return 'security';
-    if (/grow|improve|enhance|polish|garden|explor|research/.test(text)) return 'grow';
-    return 'adhoc';
+    if (isSide(r)) return 'side';
+    const text = (((r && r.pack) || '') + ' ' + ((r && r.isPack && r.title) || '')).toLowerCase();
+    if (/(^|[^a-z0-9])new[^a-z0-9]+project([^a-z0-9]|$)/.test(text)) return 'scaffold';
+    const words = text.split(/[^a-z0-9]+/).filter(Boolean);
+    const found = WORLD_KINDS.find(([, word]) => words.some(one => word.test(one)));
+    return found ? found[0] : 'adhoc';
+  };
+  /** A world's drawing. Given the colour it is drawn in and the ground it stands on, both are written in, so a
+   *  drawing that leaves the page (an export) still has them; left out, the page's rules give them. */
+  const worldIconSvg = (kind, colour, ground) => {
+    const svg = (WORLD_ICONS[kind] || WORLD_ICONS.adhoc).svg;
+    return colour ? svg.replace(/currentColor/g, colour).replace(/var\(--ground\)/g, ground || 'var(--panel)') : svg;
   };
   const worldIconHtml = (r, px) => `<svg width="${px || 16}" height="${px || 16}" viewBox="-12 -12 24 24" style="vertical-align:-3px"><title>${esc(WORLD_ICONS[worldIconOf(r)].name)}</title>${WORLD_ICONS[worldIconOf(r)].svg}</svg>`;
   /** The drawing of a kind: the task icon as picked, the mushroom green when the work is big; nothing for a kind unknown. */
@@ -1456,7 +1492,7 @@
       svg += `<text x="${x + 17}" y="${y + 24}" font-size="${sz(16)}" font-weight="750" fill="${col}">${isSide(r) ? 'S' : esc(Wc('world').charAt(0)) + esc(r.world)}</text>`;
       const isFinished = !r.isPack && runState(r).key === 'finished';
       const ofk = r.isPack ? null : openForkOf(r);
-      svg += `<g transform="translate(${x + tw - (ofk ? 44 : 20)},${y + 19}) scale(0.9)"><title>${esc(WORLD_ICONS[worldIconOf(r)].name)}</title>${WORLD_ICONS[worldIconOf(r)].svg}</g>`;
+      svg += `<g class="wicon" transform="translate(${x + tw - (ofk ? 44 : 20)},${y + 19}) scale(0.9)"><title>${esc(WORLD_ICONS[worldIconOf(r)].name)}</title>${worldIconSvg(worldIconOf(r), isAbandoned ? 'var(--dim)' : col, isAbandoned ? 'var(--panel)' : `color-mix(in srgb, ${col} ${r.isPack ? 7 : 16}%, var(--panel))`)}</g>`;
       if (isFinished) svg += `<g><title>Finished ${esc(r.finishedAt || '')}</title>${glyph('flag', x + tw - 17, y + th - 16, 20)}</g>`;
       if (isAbandoned) svg += `<g><title>Abandoned ${esc(r.abandonedAt || r.finishedAt || '')}: closed by a reset; its answers stay</title>${glyph('abandoned', x + tw - 17, y + th - 16, 22)}</g>`;
       if (ofk) svg += `<g style="color:${col}"><title>Forked at ${esc(ofk.level)}: road ${esc(ofk.onDisk)} on disk</title>${glyph('fork', x + tw - 26, y + 20, 16)}<text x="${x + tw - 12}" y="${y + 25}" font-size="${sz(11)}" font-weight="800" fill="${col}">${esc(ofk.onDisk)}</text></g>`;
@@ -3205,7 +3241,7 @@
       `<div class="row"><span><svg width="26" height="26" viewBox="-12 -12 24 24">${(U.toggle && U.toggle.svg) || CLASSIC_TOGGLE.svg}</svg></span><span class="n">${esc((U.toggle && U.toggle.name) || 'Controller')}</span><span class="g">the panel's toggle in the header: the card, where you are, your words to the chat</span></div>` +
       `<div class="row"><span>${iconHtml('powerup', 16)}${iconHtml('powerup-big', 26)}</span><span class="n">Size</span><span class="g">an icon grows with the size of the work, tiny to huge, up to a limit; a big feature is a green mushroom, a smaller one orange</span></div>` +
 
-      `<h3>What a ${esc(w('world'))} is about</h3><div class="pick">` + Object.keys(WORLD_ICONS).map(k => `<span class="pickone" style="cursor:default"><svg width="30" height="30" viewBox="-12 -12 24 24">${WORLD_ICONS[k].svg}</svg><span>${esc(k === 'adhoc' ? 'ad-hoc' : k)}</span></span>`).join('') + '</div>' +
+      `<h3>What a ${esc(w('world'))} is about</h3><div class="pick">` + Object.keys(WORLD_ICONS).map(k => `<span class="pickone" style="cursor:default"><svg width="30" height="30" viewBox="-12 -12 24 24">${WORLD_ICONS[k].svg}</svg><span>${esc(k === 'adhoc' ? 'ad-hoc' : k === 'side' ? 'side quests' : k)}</span></span>`).join('') + '</div>' +
       '<h3>The road</h3>' +
       '<div class="row"><span><i style="display:inline-block;width:28px;border-top:10px solid var(--road);border-radius:5px"></i></span><span class="n">Road</span><span class="g">a world\'s stages follow a road that winds down the panel; a faded piece lies ahead</span></div>' +
       '<div class="row"><span><i style="display:inline-block;width:28px;border-top:10px solid var(--stone);border-radius:5px"></i></span><span class="n">Path</span><span class="g">a stage is a green field with a cobblestone path that winds the same way; cards and pop-ups each stand on a round space of their own tone</span></div>' +
