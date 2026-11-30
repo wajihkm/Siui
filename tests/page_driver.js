@@ -63,6 +63,9 @@
     const PANEL = ['[data-jump]', '[data-go]', '[data-expand]', 'button[data-output]', '[data-move-event]', 'button[data-move-decision]', '[data-return]',
       'button[data-forget]', 'button[data-again]', 'button[data-queue]', 'button[data-start]', '[data-start]', '[data-hide]', '[data-delete-pack]', '[data-abandon]',
       '[data-apply]', '[data-fork]', 'button[data-road]', '.otherroad', '[data-goto]', '[data-checkpoint]', '[data-done]', '[data-reopen]', 'a[data-path]', '.gnode[data-path]', '.more-text .more'];
+    // The worlds' strip first: its fold, then every chip, each a world's name out of the record or a pack's file.
+    await each('#worldstrip [data-fold]', 'strip', 1);
+    out.chips = await each('#worldstrip .wchip[data-run]', 'strip', 30);
     const tiles = '#roadmap .tile[data-run], #roadmap .sidequests[data-run]';
     out.tiles = await each(tiles, 'world', 30, async () => {
       await openDetails('world');

@@ -1,0 +1,2 @@
+# The typeface is bytes: no line ends to change, nothing to compare as text.
+*.woff2 binary

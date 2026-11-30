@@ -7,17 +7,18 @@
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
 <style>
   :root {
-    --bg: #f3f4f6; --panel: #ffffff; --text: #26292e; --dim: #6b7280; --line: #e3e6ea;
-    --accent: #3b82f6; --out: #10b981; --dash: #9ca3af; --warn: #b45309; --warn-bg: #fff7ed; --wait: #9333ea; --wait-glow: rgba(147, 51, 234, .55); --bug: #dc2626; --road: #f3c165; --road-edge: #d9a24a; --road-line: rgba(255, 255, 255, .9); --grass: #7cc46a; --field: #d9efcf; --field-dark: #a9d696; --stone: #efe3c8; --stone-2: #e3d2ae; --stone-3: #f7eedb; --stone-edge: #c9b48c;
-    --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --bg: #f4f3f0; --panel: #ffffff; --text: #211f1c; --dim: #5d5852; --line: #e4e0da;
+    --accent: #6d28d9; --accent-soft: #efeafd; --out: #2f7d5b; --done: var(--out); --dash: #6f6a63; --warn: #8a4f0a; --warn-bg: #fdf3e3; --wait: var(--accent); --wait-glow: rgba(109, 40, 217, .42); --bug: #b3261e; --road: #ecdcb8; --road-edge: #d2bd8b; --road-line: rgba(255, 255, 255, .9); --grass: #7cc46a; --field: #d9efcf; --field-dark: #a9d696; --stone: #efe3c8; --stone-2: #e3d2ae; --stone-3: #f7eedb; --stone-edge: #c9b48c;
+    --font-system: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font: "Atkinson Hyperlegible Next", var(--font-system);
     /* The theme: set by the page from the configuration's theme block. */
-    --base: 17px; --radius: 22px; --radius-s: 14px; --radius-btn: 999px;
+    --base: 17px; --radius: 16px; --radius-s: 11px; --radius-btn: 999px;
     /* The bottom bar's height: the page and the Now panel stop above it. */
     --bar-h: 48px;
   }
   :root[data-scheme="dark"] {
-      --bg: #1b1f24; --panel: #23282f; --text: #c9d1d9; --dim: #8b949e; --line: #343a42;
-      --accent: #58a6ff; --out: #3fb950; --dash: #6e7681; --warn: #f0b35b; --warn-bg: #3a2e1c; --wait: #c084fc; --wait-glow: rgba(192, 132, 252, .6); --bug: #f87171; --road: #a8803a; --road-edge: #7d5f2a; --road-line: rgba(255, 255, 255, .55); --grass: #4e8a42; --field: #2c3f2a; --field-dark: #3b573a; --stone: #6b5d44; --stone-2: #5e5139; --stone-3: #7c6c50; --stone-edge: #4a3f2e;
+      --bg: #17161b; --panel: #201f25; --text: #ece9e4; --dim: #b0aba3; --line: #37353d;
+      --accent: #bba4ff; --accent-soft: #2e2647; --out: #74cfa2; --dash: #9a958d; --warn: #e8b266; --warn-bg: #3a2e1c; --wait-glow: rgba(187, 164, 255, .5); --bug: #f08a80; --road: #6a5c3c; --road-edge: #4f4429; --road-line: rgba(255, 255, 255, .55); --grass: #4e8a42; --field: #2c3f2a; --field-dark: #3b573a; --stone: #6b5d44; --stone-2: #5e5139; --stone-3: #7c6c50; --stone-edge: #4a3f2e;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: var(--base)/1.5 var(--font); }
@@ -32,11 +33,11 @@
   .search input { width: min(300px, 38vw); padding: 5px 10px 5px 30px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; }
   .search input:focus { outline: none; border-color: var(--accent); }
   .search .results { position: absolute; top: 36px; right: 0; width: min(560px, 92vw); max-height: 60vh; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-s); box-shadow: 0 16px 40px rgba(0, 0, 0, .25); z-index: 10; padding: 6px; }
-  .results .h { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); padding: 8px 8px 2px; }
+  .results .h { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); padding: 8px 8px 2px; }
   .results .r { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 13px; }
   .results .r:hover, .results .r.active { background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
   .results .r .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .results .r .w { color: var(--dim); font-size: 12px; white-space: nowrap; }
+  .results .r .w { color: var(--dim); font-size: 13px; white-space: nowrap; }
   .results mark { background: color-mix(in srgb, var(--wait) 25%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
   .results .none { padding: 10px; color: var(--dim); font-size: 13px; }
   @media (max-width: 760px) { .search input { width: 44vw; } }
@@ -55,7 +56,7 @@
   footer.bar details.menu.bar .items { position: fixed; bottom: calc(var(--bar-h) + 6px); right: 20px; width: 300px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-s); box-shadow: 0 12px 30px rgba(0, 0, 0, .25); padding: 6px; z-index: 30; }
   footer.bar { z-index: 20; }
   footer.bar details.menu.bar .items button { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--text); font: inherit; font-size: 13px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
-  footer.bar details.menu.bar .items button:hover { background: color-mix(in srgb, var(--accent) 10%, var(--panel)); } footer.bar details.menu.bar .items button small { display: block; color: var(--dim); font-size: 12px; }
+  footer.bar details.menu.bar .items button:hover { background: color-mix(in srgb, var(--accent) 10%, var(--panel)); } footer.bar details.menu.bar .items button small { display: block; color: var(--dim); font-size: 13px; }
   @media (max-width: 760px) { footer.bar { padding: 0 10px; gap: 6px; } footer.bar .live { display: none; } .agent .detail { display: none; } }
   /* The world that holds the waiting card: its badge turns purple, still. */
   #map h2 .badge.waiting { --tone: var(--wait); }
@@ -65,7 +66,7 @@
   .new { --tone: var(--dash); }
   .abandoned { --tone: var(--warn); }
   #map { border-top: 4px solid var(--tone, var(--line)); }
-  #map h2 .badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--tone, var(--dash)) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--tone, var(--dash)) 40%, transparent); color: var(--tone, var(--dash)); font-size: 12px; font-weight: 600; letter-spacing: .01em; text-transform: none; margin-left: 6px; vertical-align: 2px; }
+  #map h2 .badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--tone, var(--dash)) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--tone, var(--dash)) 40%, transparent); color: var(--tone, var(--dash)); font-size: 13px; font-weight: 600; letter-spacing: .01em; text-transform: none; margin-left: 6px; vertical-align: 2px; }
   #map h2 .badge::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--tone, var(--dash)); }
   #map h2 .badge.waiting::before { display: none; }
   footer .live { font-size: 13px; color: var(--dim); white-space: nowrap; }
@@ -80,7 +81,7 @@
   .agent.idle i { background: var(--out); }
   .agent.ended, .agent.offline { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--panel)); }
   .agent.ended i, .agent.offline i { background: var(--warn); }
-  .agent .detail { opacity: .8; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  .agent .detail { opacity: .8; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
   main { display: block; padding: 20px 24px calc(var(--bar-h) + 28px); max-width: 1200px; margin: 0 auto; transition: padding-right .2s; }
   .read { display: grid; gap: 16px; min-width: 0; }
   .read > section { min-width: 0; max-width: 100%; overflow: hidden; }
@@ -102,18 +103,18 @@
   #nowtoggle:hover { border-color: var(--accent); color: var(--text); }
   body.now-open #nowtoggle { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
   body.card-waiting #nowtoggle { color: var(--wait); border-color: var(--wait); background: color-mix(in srgb, var(--wait) 10%, var(--panel)); }
-  .handle { position: fixed; right: 0; top: 50%; transform: translateY(-50%) rotate(180deg); writing-mode: vertical-rl; z-index: 4; padding: 10px 6px; border: 1px solid var(--line); border-right: 0; border-radius: 0 10px 10px 0; background: var(--panel); color: var(--dim); font: inherit; font-size: 12px; font-weight: 600; letter-spacing: .04em; cursor: pointer; box-shadow: -2px 0 8px rgba(0, 0, 0, .08); }
+  .handle { position: fixed; right: 0; top: 50%; transform: translateY(-50%) rotate(180deg); writing-mode: vertical-rl; z-index: 4; padding: 10px 6px; border: 1px solid var(--line); border-right: 0; border-radius: 0 10px 10px 0; background: var(--panel); color: var(--dim); font: inherit; font-size: 13px; font-weight: 600; letter-spacing: .04em; cursor: pointer; box-shadow: -2px 0 8px rgba(0, 0, 0, .08); }
   body.now-open .handle { display: none; }
   body.card-waiting .handle { color: var(--wait); border-color: var(--wait); }
-  aside.now .closebar { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+  aside.now .closebar { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
   aside.now .closebar .spacer { flex: 1; }
   #sendbox form { display: flex; gap: 8px; }
-  #sendbox .status { display: block; color: var(--dim); font-size: 12px; margin-top: 6px; min-height: 1em; }
+  #sendbox .status { display: block; color: var(--dim); font-size: 13px; margin-top: 6px; min-height: 1em; }
   .jump { display: inline-flex; align-items: center; padding: 4px 12px; border: 1.5px solid var(--wait); border-radius: 999px; background: transparent; color: var(--wait); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
   .jump:hover { background: var(--wait); color: #fff; }
   .jump:hover .dot { background: #fff; }
   section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px 18px; box-shadow: 0 1px 2px rgba(0, 0, 0, .04); }
-  section h2 { display: flex; align-items: center; gap: 8px; font-size: 12px; margin: 0 0 12px; color: var(--dim); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+  section h2 { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 0 0 12px; color: var(--dim); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
   section h2 .sub { font-weight: 500; text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--dim); }
   section h2 .ttl { text-transform: none; letter-spacing: 0; font-size: 15px; color: var(--text); font-weight: 650; }
   section h2 .spacer { flex: 1; }
@@ -123,7 +124,7 @@
   #nowpanel .list { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
   #nowpanel .list li { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-s); cursor: pointer; }
   #nowpanel .list li:hover { border-color: var(--accent); }
-  #nowpanel .list li .w { color: var(--dim); font-size: 12px; margin-left: auto; white-space: nowrap; }
+  #nowpanel .list li .w { color: var(--dim); font-size: 13px; margin-left: auto; white-space: nowrap; }
   #nowpanel .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   #map > svg { display: block; max-width: 100%; }
   #map .stop { cursor: pointer; }
@@ -143,7 +144,7 @@
   .card h3 { margin: 4px 0 8px; font-size: 22px; }
   .card .short { margin: 0 0 10px; }
   .card b.key { font-weight: 650; color: var(--accent); }
-  .card .more { padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
+  .card .more { padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; }
   @keyframes draw-out { to { stroke-dashoffset: 1; } }
   .card .note { background: var(--warn-bg); color: var(--warn); border-radius: var(--radius-s); padding: 8px 12px; margin: 0 0 10px; }
   details { margin: 6px 0 12px; }
@@ -175,10 +176,10 @@
   .stephead.done { --tone: var(--accent); } .stephead.current { --tone: var(--out); } .stephead.open { --tone: var(--out); } .stephead.ahead { --tone: var(--dash); }
   .stephead .lvl { font-size: 22px; font-weight: 750; letter-spacing: -.02em; color: var(--tone); }
   .stephead .ttl { font-size: 17px; font-weight: 650; }
-  .stephead .pill { justify-self: end; display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--tone) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent); color: var(--tone); font-size: 12px; font-weight: 600; letter-spacing: .01em; }
+  .stephead .pill { justify-self: end; display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--tone) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent); color: var(--tone); font-size: 13px; font-weight: 600; letter-spacing: .01em; }
   .stephead .pill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--tone); }
   /* A status pill, the same five words everywhere. */
-  .spill { --tone: var(--dash); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; padding: 2px 10px 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--tone) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent); color: var(--tone); font-size: 12px; font-weight: 600; letter-spacing: .01em; text-transform: none; vertical-align: 2px; }
+  .spill { --tone: var(--dash); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; padding: 2px 10px 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--tone) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent); color: var(--tone); font-size: 13px; font-weight: 600; letter-spacing: .01em; text-transform: none; vertical-align: 2px; }
   .spill i { width: 7px; height: 7px; border-radius: 50%; background: var(--tone); }
   .spill.planned i, .spill.not-started i { background: transparent; border: 1.5px solid var(--tone); }
   .spill.here, .spill.in-progress { --tone: var(--out); } .spill.done { --tone: var(--accent); } .spill.abandoned { --tone: var(--warn); }
@@ -191,7 +192,7 @@
   #stage .block.here rect { stroke: var(--wait) !important; stroke-width: 3 !important; fill: color-mix(in srgb, var(--wait) 14%, var(--panel)) !important; }
   #stage .block.here .now { fill: var(--wait); font-weight: 800; }
   @keyframes outpulse { 0%, 100% { filter: drop-shadow(0 0 0 transparent); } 50% { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--out) 80%, transparent)); } }
-  .roadswitch { display: inline-flex; gap: 2px; margin-left: 6px; vertical-align: middle; } .roadswitch button.small { padding: 2px 9px; font-size: 12px; } .roadswitch button.small:first-child { border-radius: 999px 0 0 999px; } .roadswitch button.small:last-child { border-radius: 0 999px 999px 0; }
+  .roadswitch { display: inline-flex; gap: 2px; margin-left: 6px; vertical-align: middle; } .roadswitch button.small { padding: 2px 9px; font-size: 13px; } .roadswitch button.small:first-child { border-radius: 999px 0 0 999px; } .roadswitch button.small:last-child { border-radius: 0 999px 999px 0; }
   #stage .otherroad { cursor: pointer; } #stage .otherroad:hover { opacity: .8; }
   #stage .block.queued rect { fill: var(--panel) !important; stroke: var(--accent) !important; stroke-dasharray: 5 4; }
   #stage .block.building rect { stroke: var(--out) !important; stroke-width: 3 !important; animation: outpulse 1.6s ease-in-out infinite; }
@@ -208,7 +209,7 @@
   .tag.skipped { border-style: dashed; color: var(--dim); }
   .tag.queued { border-style: dashed; color: var(--accent); }
   .chip.queued { border-style: dashed; }
-  details.decision summary button.small.out { grid-column: 3; grid-row: 2; justify-self: end; padding: 0 6px; height: 20px; line-height: 18px; font-size: 12px; margin: 0; border-radius: 6px; color: var(--dim); }
+  details.decision summary button.small.out { grid-column: 3; grid-row: 2; justify-self: end; padding: 0 6px; height: 20px; line-height: 18px; font-size: 13px; margin: 0; border-radius: 6px; color: var(--dim); }
   details.decision summary button.small.out:hover { color: var(--accent); border-color: var(--accent); }
   .chip.skipped { border-style: dashed; opacity: .7; }
   .autoline { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding: 8px 12px; border-radius: var(--radius-s); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); font-size: 14px; }
@@ -230,7 +231,7 @@
   details.decision { padding: 0; margin: 10px 0; border: 1px solid var(--line); border-radius: var(--radius); background: color-mix(in srgb, var(--panel) 92%, var(--bg)); box-shadow: 0 1px 2px rgba(0, 0, 0, .06); overflow: hidden; }
   details.decision > summary { list-style: none; display: grid; grid-template-columns: 16px 1fr auto; gap: 4px 10px; align-items: center; padding: 12px 16px; cursor: pointer; }
   details.decision > summary::-webkit-details-marker { display: none; }
-  details.decision > summary .chev { color: var(--dim); font-size: 11px; transition: transform .15s; }
+  details.decision > summary .chev { color: var(--dim); font-size: 13px; transition: transform .15s; }
   details.decision[open] > summary .chev { transform: rotate(90deg); }
   details.decision > summary:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
   details.decision > summary .title { font-weight: 650; font-size: 15px; letter-spacing: -.01em; }
@@ -240,47 +241,47 @@
   .decision .title { font-weight: 650; font-size: 15px; letter-spacing: -.01em; }
   .tools { display: flex; gap: 8px; align-items: center; margin: 0 0 6px; color: var(--dim); font-size: 13px; }
   .tools .spacer { flex: 1; }
-  .tools code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--text); }
+  .tools code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; color: var(--text); }
   .decision { padding: 14px 16px; margin: 10px 0; border: 1px solid var(--line); border-radius: var(--radius); background: color-mix(in srgb, var(--panel) 92%, var(--bg)); }
-  .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .02em; vertical-align: 1px; margin-left: 6px; background: color-mix(in srgb, var(--warn) 12%, var(--panel)); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); color: var(--warn); }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 13px; font-weight: 600; letter-spacing: .02em; vertical-align: 1px; margin-left: 6px; background: color-mix(in srgb, var(--warn) 12%, var(--panel)); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); color: var(--warn); }
   .decision .why { color: var(--dim); font-size: 14px; margin: 2px 0; }
   details.fold { margin: 10px 0 0; border: 1px solid var(--line); border-radius: var(--radius-s); padding: 6px 12px; }
   details.fold > summary { color: var(--dim); font-size: 14px; font-weight: 600; }
   details.turn { margin: 6px 0; padding: 4px 0 4px 10px; border-left: 2px solid var(--line); }
   details.turn > summary { color: var(--text); font-size: 14px; }
-  details.turn > summary .when { color: var(--dim); font-size: 12px; margin-left: 8px; }
+  details.turn > summary .when { color: var(--dim); font-size: 13px; margin-left: 8px; }
   details.turn .you, details.turn .ai { font-size: 14px; margin: 6px 0; }
   details.turn .you { white-space: pre-wrap; }
   details.turn .you { color: var(--text); }
   details.turn .ai { color: var(--dim); }
-  details.turn .who { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); }
+  details.turn .who { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); }
   .decision .answer { margin: 2px 0; }
   .decision .answer b { color: var(--accent); font-weight: 600; }
   .decision .when { color: var(--dim); font-size: 13px; }
   .decision .notebox { display: flex; gap: 8px; margin-top: 8px; align-items: flex-start; }
   .noteitem { display: flex; gap: 10px; padding: 4px 0; font-size: 14px; border-top: 1px solid var(--line); }
   .noteitem:first-of-type { border-top: 0; }
-  .noteitem .when { flex: none; color: var(--dim); font-size: 12px; padding-top: 2px; min-width: 120px; }
+  .noteitem .when { flex: none; color: var(--dim); font-size: 13px; padding-top: 2px; min-width: 120px; }
   .noteitem .text { white-space: pre-wrap; }
   /* The save button: one button whose caret opens the two ways to save. */
   details.menu { position: relative; flex: none; }
   details.menu > summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--radius-s); background: transparent; color: var(--text); font-size: 14px; cursor: pointer; white-space: nowrap; }
   details.menu > summary:hover { border-color: var(--accent); }
   details.menu > summary::-webkit-details-marker { display: none; }
-  details.menu > summary::after { content: '▾'; font-size: 12px; opacity: .85; }
+  details.menu > summary::after { content: '▾'; font-size: 13px; opacity: .85; }
   details.menu[open] > summary { border-color: var(--accent); }
   details.menu .items { position: static; margin-top: 6px; min-width: 180px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-s) 0 8px 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); overflow: hidden; }
   details.menu .items button { display: block; width: 100%; text-align: left; padding: 8px 12px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
   details.menu .items button:hover { background: var(--bg); }
-  details.menu .items button small { display: block; color: var(--dim); font-size: 12px; }
+  details.menu .items button small { display: block; color: var(--dim); font-size: 13px; }
   /* Files touched: grouped by folder, one row per file with its roles, the decisions behind it and its state on disk. */
-  .files .folder { color: var(--dim); font-size: 12px; font-weight: 600; font-family: ui-monospace, Consolas, monospace; }
+  .files .folder { color: var(--dim); font-size: 13px; font-weight: 600; font-family: ui-monospace, Consolas, monospace; }
   details.tree { margin: 4px 0 0 0; padding-left: 10px; border-left: 1px solid var(--line); }
   details.tree > summary { cursor: pointer; padding: 3px 0; list-style: none; }
   details.tree > summary::-webkit-details-marker { display: none; }
-  details.tree > summary::before { content: '▸'; display: inline-block; width: 12px; color: var(--dim); font-size: 11px; transition: transform .15s; }
+  details.tree > summary::before { content: '▸'; display: inline-block; width: 12px; color: var(--dim); font-size: 13px; transition: transform .15s; }
   details.tree[open] > summary::before { transform: rotate(90deg); }
-  details.tree .cnt { margin-left: 8px; color: var(--dim); font-size: 11px; }
+  details.tree .cnt { margin-left: 8px; color: var(--dim); font-size: 13px; }
   details.tree > .file { padding-left: 14px; }
   .file { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 4px 0 4px 10px; font-size: 14px; }
   .file .edges { display: flex; flex-direction: column; gap: 3px; }
@@ -292,9 +293,9 @@
   .file .name { min-width: 0; }
   .file .name a { color: var(--text); text-decoration: none; border-bottom: 1px dotted var(--dim); cursor: pointer; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
   .file .name a:hover { color: var(--accent); border-color: var(--accent); }
-  .file .by { display: block; color: var(--dim); font-size: 12px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .file .meta { text-align: right; color: var(--dim); font-size: 12px; white-space: nowrap; }
-  .file .meta .role { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .02em; margin-left: 6px; border: 1px solid var(--line); }
+  .file .by { display: block; color: var(--dim); font-size: 13px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .file .meta { text-align: right; color: var(--dim); font-size: 13px; white-space: nowrap; }
+  .file .meta .role { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 13px; font-weight: 600; letter-spacing: .02em; margin-left: 6px; border: 1px solid var(--line); }
   .file .meta .role.in { color: var(--accent); border-color: var(--accent); }
   .file .meta .role.out { color: var(--out); border-color: var(--out); }
   .file .meta .role.both { color: var(--text); }
@@ -327,8 +328,8 @@
   .sidequests:hover .disc { border-color: var(--accent); transform: translateY(-1px); }
   .sidequests.selected .disc { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); }
   .sidequests .disc svg { filter: grayscale(.35); }
-  .sidequests .bubble { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--panel); }
-  .sidequests .lbl { font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+  .sidequests .bubble { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--panel); }
+  .sidequests .lbl { font-size: 13px; font-weight: 600; letter-spacing: .02em; }
   #roadmap .tile { cursor: pointer; }
   #roadmap .tile rect.body { transition: stroke-width .15s, filter .15s; }
   #roadmap .tile:hover rect.body { filter: brightness(1.06); stroke-width: 2.2; }
@@ -344,7 +345,7 @@
   .mark.check { border-color: color-mix(in srgb, #0d9488 45%, transparent); background: color-mix(in srgb, #0d9488 8%, var(--panel)); }
   .mark.pipe { border-color: color-mix(in srgb, var(--out) 45%, transparent); background: color-mix(in srgb, var(--out) 8%, var(--panel)); }
   .mark.done { opacity: .5; }
-  .mark .txt { color: var(--dim); font-size: 12px; }
+  .mark .txt { color: var(--dim); font-size: 13px; }
   .mark button { margin-left: 4px; }
   .addmark { display: grid; grid-template-columns: auto 1fr 1fr auto auto; gap: 8px; align-items: center; margin: 10px 0 0; }
   .addmark select { padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--bg); color: var(--text); font: inherit; }
@@ -367,7 +368,7 @@
   .nwhow { display: grid; gap: 8px; margin-top: 12px; }
   .nwhow label { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: baseline; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-s); cursor: pointer; font-size: 14px; }
   .nwhow label:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
-  .nwhow .g { grid-column: 2; color: var(--dim); font-size: 12.5px; }
+  .nwhow .g { grid-column: 2; color: var(--dim); font-size: 13px; }
   /* A new world is born: the tile bounces in, the road to it draws in. */
   #roadmap .tile.born { animation: born .9s cubic-bezier(.34, 1.56, .64, 1) both; transform-box: fill-box; transform-origin: center; }
   @keyframes born { 0% { transform: scale(.3); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
@@ -382,7 +383,7 @@
   dialog#info .row.st { grid-template-columns: 164px 1fr; }
   dialog#info .row .g { color: var(--dim); font-size: 13px; }
   dialog#info .pick { display: flex; flex-wrap: wrap; gap: 10px; }
-  dialog#info .pickone { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+  dialog#info .pickone { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
   dialog#info .pickone:hover { border-color: var(--accent); }
   dialog#info .pickone.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); font-weight: 600; }
   .toast { position: fixed; left: 50%; transform: translateX(-50%); z-index: 9; max-width: min(520px, 90vw); bottom: calc(var(--bar-h) + 16px); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: var(--radius-s); font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
@@ -413,7 +414,7 @@
   .md hr, .outbody .assistant hr { border: 0; border-top: 1px dashed var(--line); margin: 12px 0; }
   .md table, .outbody .assistant table { border-collapse: collapse; margin: 6px 0 10px; font-size: 14px; max-width: 100%; }
   .md th, .md td, .outbody .assistant th, .outbody .assistant td { text-align: left; padding: 4px 10px 4px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-  .md th, .outbody .assistant th { color: var(--dim); font-weight: 600; font-size: 12px; }
+  .md th, .outbody .assistant th { color: var(--dim); font-weight: 600; font-size: 13px; }
   .md a, .outbody .assistant a { color: var(--accent); }
   /* A card waiting: two moving signals only, the card frame's glow and the ring on the map's stop; everything else turns purple and stays still. */
   @keyframes glow { 0%, 100% { box-shadow: 0 0 0 0 var(--wait-glow); } 50% { box-shadow: 0 0 0 10px transparent; } }
@@ -426,6 +427,79 @@
   #map .here-mark { animation: bob 1.6s ease-in-out infinite; }
   @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
   /* Less motion: the system's setting, or the configuration's theme.motion "reduced"; "none" stops every animation and transition. */
+  /* ================= The board's design: what it lays over the rules above (the tokens are in :root) ================= */
+  /* Atkinson Hyperlegible Next, made by the Braille Institute for readers with low vision; its licence is beside its
+     files (board/fonts/OFL.txt). Two files, as its makers cut it: Latin, and the rest of the Latin letters. Any
+     other script falls back to the system's own face. */
+  @font-face { font-family: "Atkinson Hyperlegible Next"; src: url("/fonts/atkinson-hyperlegible-next-latin-ext.woff2") format("woff2"); font-weight: 200 800; font-display: swap; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+  @font-face { font-family: "Atkinson Hyperlegible Next"; src: url("/fonts/atkinson-hyperlegible-next-latin.woff2") format("woff2"); font-weight: 200 800; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  /* Sentence case: no capitals as decoration, no letter-spacing on labels. */
+  section h2, aside.now .closebar, .results .h, details.turn .who, dialog#info h3 { text-transform: none; letter-spacing: 0; }
+  section h2 { font-size: 15px; font-weight: 650; color: var(--dim); margin-bottom: 10px; }
+  section h2 .ttl { font-size: 17px; }
+  aside.now .closebar { font-size: 14px; font-weight: 650; }
+  /* State by meaning: done is the quiet green, where you are is the accent. */
+  .stephead.done { --tone: var(--done); } .stephead.current, .stephead.open { --tone: var(--accent); }
+  .spill.here, .spill.in-progress { --tone: var(--accent); } .spill.done { --tone: var(--done); }
+  .decision .answer b { color: var(--text); font-weight: 650; }
+  /* One accent: a decision's title and answer are text, not colour. */
+  details.decision > summary .title, .decision .title { color: var(--text); font-size: 16px; }
+  .answer, details.decision > summary .answer { color: var(--dim); font-size: 15px; }
+  .answer b { color: var(--text); font-weight: 650; }
+  /* Fewer borders: a section is a quiet sheet on the page. */
+  section { border: 0; box-shadow: 0 1px 2px rgba(20, 16, 10, .05); }
+  details.decision { box-shadow: none; background: var(--panel); border-radius: var(--radius-s); }
+  /* The first screen: the row of worlds, the world at work, its stage and its step; the whole roadmap after them. */
+  .read { display: flex; flex-direction: column; }
+  .read > * { min-width: 0; }
+  #worldstrip { order: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; }
+  #map { order: 1; } #stage { order: 2; } #panel { order: 3; } #roadmap { order: 4; }
+  .wchip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 13px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 15px; cursor: pointer; }
+  .wchip small { font-size: 13px; color: var(--dim); }
+  .wchip.here { border-color: var(--accent); background: var(--accent-soft); font-weight: 650; }
+  .wchip.planned { border-style: dashed; }
+  .wchip.fold, .wchip.new { color: var(--dim); }
+  .wchip.fold .chev { margin-left: 4px; }
+  .wchip.waiting::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .wchip:hover { border-color: var(--accent); }
+  .wchip:focus-visible, button:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  /* An empty board: one sentence, one button. */
+  #map.welcome { padding: 44px 40px 48px; }
+  #map.welcome .lead { font-size: 28px; font-weight: 700; margin: 0 0 6px; }
+  #map.welcome p { font-size: 18px; max-width: 46ch; margin: 0 0 18px; color: var(--dim); }
+  #map.welcome .lead { color: var(--text); }
+  #map.welcome button.primary { font: inherit; font-size: 18px; font-weight: 650; padding: 11px 22px; border-radius: 999px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
+  :root[data-scheme="dark"] #map.welcome button.primary { color: #17161b; }
+  #map.welcome .or { font-size: 15px; margin-left: 10px; }
+  /* Read by a screen reader, seen by nobody. */
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* One way to open the controller: the button in the header. */
+  .handle { display: none; }
+  /* Marks in a list read as rows, each as wide as the list. */
+  #panel .marks { flex-direction: column; flex-wrap: nowrap; }
+  #panel .marks .mark { display: flex; }
+  #panel .marks .mark > span:nth-child(2) { flex: 1 1 auto; min-width: 0; }
+  /* The decisions are listed once: the row of chips above them said the same. */
+  #panel .chips { display: none; }
+  /* Narrow windows: one column, the card first, nothing off the side. */
+  @media (max-width: 899px) {
+    main { display: flex; flex-direction: column; }
+    main > * { min-width: 0; max-width: 100%; }
+    aside.now { position: static; transform: none; display: block; width: auto; max-width: 100%; height: auto; box-shadow: none; border: 0; order: -1; padding: 0; margin: 0 0 14px; background: none; overflow: visible; }
+    aside.now > section { min-width: 0; max-width: 100%; overflow: hidden; }
+    aside.now .closebar, .handle { display: none; }
+    #nowpanel, #sendbox { display: none; }
+    #card svg, .dgraph { max-width: 100%; height: auto; }
+    .other { flex-wrap: wrap; }
+    .other input { min-width: 0; flex: 1 1 100%; }
+    header { flex-wrap: wrap; row-gap: 8px; }
+    header .search { order: 3; flex: 1 1 100%; }
+    header .search input { width: 100%; }
+    footer.bar { overflow-x: auto; }
+    #map.welcome { padding: 28px 22px 30px; }
+  }
+  /* With no world, the welcome is the page: no empty step under it. */
+  #map.welcome ~ #panel, #map.welcome ~ #stage { display: none; }
   @media (prefers-reduced-motion: reduce) { #card.waiting, #stage .block.building rect, #stage .workframe, #map .stop.working .mark, .dgraph .might, #roadmap .pipe, #map .here-mark, #roadmap .tile.born, #roadmap .road.born { animation: none; stroke-dashoffset: 0; } }
   [data-motion="reduced"] :is(#card.waiting, #stage .block.building rect, #stage .workframe, #map .stop.working .mark, .dgraph .might, #roadmap .pipe, #map .here-mark, #roadmap .tile.born, #roadmap .road.born) { animation: none; stroke-dashoffset: 0; }
   [data-motion="none"] *, [data-motion="none"] *::before, [data-motion="none"] *::after { animation: none !important; transition: none !important; }
@@ -453,12 +527,13 @@
   <h1 id="title">Siui</h1>
   <span class="meta" id="meta"></span>
   <span class="spacer"></span>
-  <div class="search"><input type="search" id="searchBox" placeholder="Search… (f)" autocomplete="off" spellcheck="false" title="Search decisions, marks, levels, worlds and chat turns; f focuses it, arrows walk the results, Enter goes, Escape clears"><div class="results" id="searchResults" hidden></div></div>
+  <div class="search"><input type="search" id="searchBox" aria-label="Search decisions, marks, stages, worlds and chat turns" placeholder="Search… (f)" autocomplete="off" spellcheck="false" title="Search decisions, marks, levels, worlds and chat turns; f focuses it, arrows walk the results, Enter goes, Escape clears"><div class="results" id="searchResults" hidden></div></div>
   <button class="small" id="nowtoggle" type="button" title="Controller: the card to answer, where you are, your words to the chat"><span class="pad"></span><span class="word"></span></button>
 </header>
 <main>
   <div class="read">
-    <section id="roadmap"><h2>Roadmap</h2><div class="empty">Loading…</div></section>
+    <nav id="worldstrip" aria-label="Worlds"></nav>
+    <section id="roadmap"><h2>All worlds</h2><div class="empty">Loading…</div></section>
     <section id="map"><h2>World</h2><div class="empty">Loading…</div></section>
     <section id="stage" hidden><h2>Stage</h2></section>
     <section id="panel"><h2>Step</h2><div class="empty">Click a stage on the map.</div></section>
@@ -470,7 +545,7 @@
     <section id="sendbox">
       <h2>To the chat</h2>
       <form id="send">
-        <input type="text" id="sendText" placeholder="Send to the chat, as your own words…" autocomplete="off">
+        <input type="text" id="sendText" aria-label="Your words to the chat" placeholder="Send to the chat, as your own words…" autocomplete="off">
         <button class="small primary" type="submit">Send</button>
       </form>
       <span class="status" id="status"></span>
@@ -489,6 +564,7 @@
   <button class="small" id="autoBtn" type="button" title="Auto-pilot: a card with a recommendation is answered with it after an eight-second countdown; a boss, a bug, a problem or a card without advice waits for you">⏵ auto</button>
   <button class="small icon" id="soundBtn" type="button" title="A short chime when a card waits; click to switch"></button>
   <button class="small icon" id="schemeBtn" type="button" title="Light, dark, or follow the system">◐</button>
+  <button class="small icon" id="fontBtn" type="button" aria-label="Typeface">Aa</button>
   <select id="universeSel" title="The universe: the board's words, icons, colours and shapes, kept per project"><option value="classic">Classic</option></select>
   <details class="menu bar" id="exportMenu"><summary class="small" title="Export the roadmap into the project: .claude/exports/">⇩ Export</summary><div class="items">
     <button type="button" data-export="html">HTML page<small>roadmap, maps and every decision; opens without the server</small></button>
@@ -498,8 +574,9 @@
   <button class="small icon" id="infoBtn" type="button" title="Legend: what the icons, lines and statuses mean">ⓘ</button>
 </footer>
 <div class="toast" id="toast"></div>
+<div class="sr" id="announce" aria-live="polite" aria-atomic="true"></div>
 <dialog id="info"><div class="infobody"></div><form method="dialog" style="text-align:right;margin-top:14px"><button class="small primary">Close</button></form></dialog>
-<dialog id="ask"><form method="dialog" class="askform"><p class="asktext"></p><input type="text" class="askinput" hidden autocomplete="off"><div class="askbtns"><button class="small" type="button" data-cancel>Cancel</button><button class="small" type="button" data-alt hidden></button><button class="small primary" value="ok">OK</button></div></form></dialog>
+<dialog id="ask"><form method="dialog" class="askform"><p class="asktext"></p><input type="text" class="askinput" aria-label="Your answer" hidden autocomplete="off"><div class="askbtns"><button class="small" type="button" data-cancel>Cancel</button><button class="small" type="button" data-alt hidden></button><button class="small primary" value="ok">OK</button></div></form></dialog>
 <dialog id="output"><div class="outbody"><h3 class="title"></h3><div class="user"></div><div class="assistant"></div></div><form method="dialog" style="text-align:right;margin-top:14px"><button class="small primary">Close</button></form></dialog>
 <dialog id="move"><form method="dialog" class="askform"><p class="asktext">Move to</p><label class="nwlabel">World<select name="world"></select></label><label class="nwlabel">Stage<select name="level"></select></label><div class="askbtns"><button class="small" type="button" data-cancel>Cancel</button><button class="small primary" value="ok">Move</button></div></form></dialog>
 <dialog id="newworld">
@@ -730,7 +807,7 @@
 
   /** A text size in an SVG: never below 12 px, the small labels scaled with the page's base size (the factor is read once per drawing). */
   let fontK = 1;
-  const sz = n => Math.round(Math.max(12, 12 * fontK, n) * 10) / 10;
+  const sz = n => Math.round(Math.max(13, 13 * fontK, n) * 10) / 10;
 
   /** The side world: world 0, where decisions after a boss that belong to no stage of a world go, kept by month. */
   const isSide = r => !!r && !r.isPack && (r.pack === 'side' || r.world === 0);
@@ -777,9 +854,9 @@
   const STATUS = {
     'not-started': { word: 'not started', tone: 'var(--dash)', hint: 'nothing done, no plan behind it' },
     planned: { word: 'planned', tone: 'var(--dash)', hint: 'a pack or a plan behind it, nothing done yet' },
-    here: { word: 'you are here', tone: 'var(--out)', hint: 'the one at work now' },
-    'in-progress': { word: 'in progress', tone: 'var(--out)', hint: 'started, not the one at work' },
-    done: { word: 'done', tone: 'var(--accent)', hint: 'finished, applied, answered' },
+    here: { word: 'you are here', tone: 'var(--accent)', hint: 'the one at work now' },
+    'in-progress': { word: 'in progress', tone: 'var(--accent)', hint: 'started, not the one at work' },
+    done: { word: 'done', tone: 'var(--done)', hint: 'finished, applied, answered' },
     abandoned: { word: 'abandoned', tone: 'var(--warn)', hint: 'a world closed by a reset' },
   };
   function worldStatus(run) {
@@ -886,11 +963,11 @@
 
   /** What lands on the map: plain names in front, the game's names in the tooltips, one tone each. */
   const KINDS = {
-    enemy: { name: 'Bug or risk', game: 'enemy', done: 'fixed', doneVerb: 'Fixed', hint: 'a bug, a security issue or a risk the assistant found', tone: 'var(--bug)' },
-    powerup: { name: 'Feature', game: 'power-up', done: 'built', doneVerb: 'Built', hint: 'a gain, or a requirement you added', tone: '#f97316' },
-    challenge: { name: 'Problem', game: 'challenge', done: 'cleared', doneVerb: 'Cleared', hint: 'a hard problem to clear', tone: '#c2410c' },
-    check: { name: 'Check', game: 'checkbox', done: 'passed', doneVerb: 'Passed', hint: 'a check or a test you asked for', tone: '#0d9488' },
-    pipe: { name: 'Jump', game: 'warp pipe', done: 'taken', doneVerb: 'Taken', hint: 'the work moved to another stage or world', tone: '#15803d' },
+    enemy: { name: 'Bug or risk', game: 'enemy', done: 'fixed', doneVerb: 'Mark fixed', hint: 'a bug, a security issue or a risk the assistant found', tone: 'var(--bug)' },
+    powerup: { name: 'Feature', game: 'power-up', done: 'built', doneVerb: 'Mark built', hint: 'a gain, or a requirement you added', tone: '#f97316' },
+    challenge: { name: 'Problem', game: 'challenge', done: 'cleared', doneVerb: 'Mark cleared', hint: 'a hard problem to clear', tone: '#c2410c' },
+    check: { name: 'Check', game: 'checkbox', done: 'passed', doneVerb: 'Mark passed', hint: 'a check or a test you asked for', tone: '#0d9488' },
+    pipe: { name: 'Jump', game: 'warp pipe', done: 'taken', doneVerb: 'Mark taken', hint: 'the work moved to another stage or world', tone: '#15803d' },
     checkpoint: { name: 'Save point', game: 'checkpoint', done: 'returned to', doneVerb: 'Returned', hint: 'a snapshot of the project to return to; your branch and changes stay as they are', tone: 'var(--accent)' },
   };
   const kindWords = k => `${KINDS[k].name} · in the game: ${KINDS[k].game} · ${KINDS[k].hint}`;
@@ -1178,8 +1255,8 @@
     html += `<div class="tools" style="margin-top:10px"><span>Save point</span><span class="spacer"></span><button class="small" data-checkpoint title="Commit the whole project as a save point on this stage">${iconHtml('checkpoint', 14)} Save point</button></div>`;
     html += `<form class="addmark" data-world="${esc(world)}" data-level="${esc(level || '')}"><select name="kind" title="${esc(Object.keys(KINDS).filter(k => k !== 'checkpoint').map(kindWords).join('\n'))}">` +
       Object.keys(KINDS).filter(k => k !== 'checkpoint').map(k => `<option value="${k}" title="${esc(kindWords(k))}">${esc(KINDS[k].name)}</option>`).join('') +
-      `</select><input type="text" name="title" placeholder="Add to the map by hand: what is it…" autocomplete="off" required><input type="text" name="text" placeholder="One line on it (a jump: to W3 3-2)" autocomplete="off"><select name="size" title="How big the work is; the icon grows with it, up to a limit">${[1, 2, 3, 4, 5].map(n => `<option value="${n}"${n === 2 ? ' selected' : ''}>${SIZE_WORDS[n]}</option>`).join('')}</select><button class="small" type="submit">Add to the map</button></form>` +
-      `<div class="empty" style="font-size:12px;margin-top:6px">Most of these land here by themselves: what the assistant discovers and asks about, and the requirements and checks you add in the chat.</div>`;
+      `</select><input type="text" name="title" aria-label="What to add to the map" placeholder="What is it…" autocomplete="off" required><input type="text" name="text" aria-label="One line on it" placeholder="One line on it" autocomplete="off"><select name="size" title="How big the work is; the icon grows with it, up to a limit">${[1, 2, 3, 4, 5].map(n => `<option value="${n}"${n === 2 ? ' selected' : ''}>${SIZE_WORDS[n]}</option>`).join('')}</select><button class="small" type="submit">Add to the map</button></form>` +
+      `<div class="empty" style="font-size: 13px;margin-top:6px">Most of these land here by themselves: what the assistant discovers and asks about, and the requirements and checks you add in the chat.</div>`;
     return html;
   }
 
@@ -1248,9 +1325,44 @@
   }
 
   /** The roadmap: every world as a tile on a path, the predicted next world, the pop-ups, the warp pipes. */
+  /** The worlds in one thin row: the one at work, those still open or planned, and the finished ones folded into a count. */
+  let stripOpen = false;
+  function renderStrip(shown) {
+    const el = $('worldstrip');
+    const record = state && state.record;
+    const runs = ((record && record.runs) || []).filter(r => !isSide(r)).sort((a, b) => a.world - b.world);
+    const side = ((record && record.runs) || []).find(isSide);
+    const worlds = [...runs, ...pendingPacks(record)];
+    const isOver = r => !r.isPack && ['finished', 'abandoned'].includes(runState(r).key);
+    const over = worlds.filter(isOver), live = worlds.filter(r => !isOver(r));
+    const waiting = waitingWorld();
+    const chip = r => {
+      const here = shown && shown.id === r.id;
+      const kind = r.isPack ? 'planned' : runState(r).key;
+      const name = isSide(r) ? 'Side quests' : `${Wc('world')} ${r.world} · ${r.isPack ? r.title : packName(r)}`;
+      return `<button type="button" class="wchip ${esc(kind)}${here ? ' here' : ''}${waiting === r.world ? ' waiting' : ''}" data-run="${esc(r.id)}"${here ? ' aria-current="true"' : ''}>${worldIconHtml(r, 16)}<span>${esc(name)}</span>${kind === 'planned' ? '<small>planned</small>' : kind === 'abandoned' ? '<small>abandoned</small>' : ''}</button>`;
+    };
+    if (!worlds.length && !side) { el.innerHTML = ''; el.hidden = true; return; }
+    el.hidden = false;
+    const inFold = shown && over.some(r => r.id === shown.id);
+    let html = '';
+    if (over.length) html += `<button type="button" class="wchip fold" data-fold aria-expanded="${stripOpen || inFold}">${over.length} finished${over.some(r => runState(r).key === 'abandoned') ? ' or abandoned' : ''}<span class="chev">${stripOpen || inFold ? '▾' : '▸'}</span></button>`;
+    if (stripOpen || inFold) html += over.map(chip).join('');
+    html += live.map(chip).join('');
+    if (side) html += chip(side);
+    html += '<span class="spacer"></span><button type="button" class="wchip new" data-new>+ New world</button>';
+    el.innerHTML = html;
+    el.querySelectorAll('[data-run]').forEach(b => b.addEventListener('click', () => { selectRun(b.dataset.run); render(true); }));
+    const fold = el.querySelector('[data-fold]');
+    if (fold) fold.addEventListener('click', () => { stripOpen = !stripOpen; delete drawnKeys.strip; render(true); });
+    const add = el.querySelector('[data-new]');
+    if (add) add.addEventListener('click', () => { const real = document.querySelector('#roadmap [data-new]'); if (real) real.click(); });
+  }
+
   function renderRoadmap() {
     const el = $('roadmap');
     const record = state && state.record;
+    el.hidden = !((record && record.runs) || []).length && !pendingPacks(record).length;
     const runs = ((record && record.runs) || []).filter(r => !isSide(r)).sort((a, b) => a.world - b.world);
     const packs = pendingPacks(record);
     const side = ((record && record.runs) || []).find(isSide);
@@ -1265,10 +1377,10 @@
     worlds.forEach(r => knownWorlds.add(r.id));
     const nextWorld = worlds.reduce((m, r) => Math.max(m, r.world || 0), 0) + 1;
     const W = width, H = lay.height + 4;
-    const tone = r => r.isPack ? 'var(--dash)' : ({ finished: 'var(--accent)', progress: 'var(--out)', new: 'var(--dash)', abandoned: 'var(--warn)' })[runState(r).key];
+    const tone = r => r.isPack ? 'var(--dash)' : ({ finished: 'var(--done)', progress: 'var(--accent)', new: 'var(--dash)', abandoned: 'var(--warn)' })[runState(r).key];
     // An empty record: a line instead of a blank drawing; the New button still starts a world.
     if (!worlds.length) {
-      el.innerHTML = `<h2>${esc(Wc('roadmap'))} <span class="spacer"></span>${hiddenPacksHtml()}<button class="small" data-new>+ New ${esc(w('world'))}</button></h2><div class="empty">No ${esc(w('world'))} yet. In the chat: /game on &lt;pack&gt;, or + New ${esc(w('world'))} here.</div>`;
+      el.innerHTML = `<h2>${esc(Wc('roadmap'))} <span class="spacer"></span>${hiddenPacksHtml()}<button class="small" data-new>+ New ${esc(w('world'))}</button></h2><div class="empty">No ${esc(w('world'))} yet. In the chat: /siui on &lt;pack&gt;, or + New ${esc(w('world'))} here.</div>`;
       el.querySelectorAll('[data-new]').forEach(b => b.addEventListener('click', () => openNewWorld(nextWorld)));
       wireUnhide(el);
       return;
@@ -1283,10 +1395,10 @@
       if (nx.isPack) { kind = 'predicted'; words = r.isPack ? `${nx.title}: a world to come` : `Predicted next: ${nx.title}`; }
       else if (!r.isPack && r.finishedAt && runState(r).key === 'finished' && nx.startedAt >= r.finishedAt) { kind = 'direct'; words = `${Wc('world')} ${r.world} was finished, then ${w('world')} ${nx.world} started: a direct road`; }
       else { kind = 'broken'; words = r.isPack ? 'a world to come' : `${Wc('world')} ${r.world} ${runState(r).key === 'abandoned' ? 'was abandoned' : 'was still open'} when ${w('world')} ${nx.world} started: an indirect road`; }
-      const style = kind === 'direct' ? 'stroke="var(--accent)" stroke-width="3"' : kind === 'broken' ? 'stroke="var(--dash)" stroke-width="2" stroke-dasharray="7 5"' : 'stroke="var(--dash)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round"';
+      const style = kind === 'direct' ? 'stroke="var(--done)" stroke-width="3"' : kind === 'broken' ? 'stroke="var(--dash)" stroke-width="2" stroke-dasharray="7 5"' : 'stroke="var(--dash)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round"';
       const lit = !nx.isPack && worldStatus(nx) === 'here';
       svg += `<path class="road${bornIds.has(nx.id) ? ' born' : ''}${lit ? ' lit' : ''}" d="${road(a, b2, lay.colW)}"${bornIds.has(nx.id) ? ' pathLength="1"' : ''} fill="none" ${style}><title>${esc(lit ? `The road into ${w('world')} ${nx.world}, the one at work` : words)}</title></path>`;
-      const m = roadMid(a, b2, lay.colW), roadCol = lit ? 'var(--out)' : kind === 'direct' ? 'var(--accent)' : 'var(--dash)';
+      const m = roadMid(a, b2, lay.colW), roadCol = lit ? 'var(--accent)' : kind === 'direct' ? 'var(--done)' : 'var(--dash)';
       svg += `<g opacity="${kind === 'predicted' ? 0.7 : 1}"><title>${esc(lit ? `The road into ${w('world')} ${nx.world}, the one at work` : words)}</title><circle cx="${m.x.toFixed(1)}" cy="${m.y.toFixed(1)}" r="8" fill="var(--panel)" stroke="${roadCol}" stroke-width="1.5"/>` +
         ((U.shapes.linkMotif || U.shapes.tileMotif) ? `<g transform="translate(${m.x.toFixed(1)},${m.y.toFixed(1)}) scale(0.42)" fill="${roadCol}" style="color:${roadCol}">${U.shapes.linkMotif || U.shapes.tileMotif}</g>` : `<path d="M-2,-3.5 l3.5,3.5 l-3.5,3.5" transform="translate(${m.x.toFixed(1)},${m.y.toFixed(1)}) rotate(${m.angle.toFixed(1)})" fill="none" stroke="${roadCol}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`) + '</g>';
       if (kind === 'predicted' && !r.isPack && a.row === b2.row) svg += `<text x="${(a.x + b2.x) / 2}" y="${a.y - 14}" font-size="${sz(10)}" fill="var(--dim)" text-anchor="middle">next?</text>`;
@@ -1310,7 +1422,7 @@
       const openN = events.filter(ev => ev.status === 'open').length;
       const hasCard = !r.isPack && waitingWorld() === r.world;
       const bld = building(), isBuildingWorld = !r.isPack && !!bld && bld.world === r.world;
-      svg += `<g class="tile${isSel ? ' selected' : ''}${bornIds.has(r.id) ? ' born' : ''}${stKey === 'here' || isBuildingWorld ? ' working' : ''}${hasCard ? ' waiting' : ''}" data-run="${esc(r.id)}" tabindex="0"><title>${isSide(r) ? 'Side quests: decisions after a boss that belong to no stage, kept by month' : `${esc(Wc('world'))} ${esc(r.world)}: ${esc(title)}`} · ${esc(st)} · ${doneN} of ${levels.length} ${esc(ws('stage'))} done${openN ? ` · ${openN} open on the map` : ''}. Click to show it.</title>`;
+      svg += `<g class="tile${isSel ? ' selected' : ''}${bornIds.has(r.id) ? ' born' : ''}${stKey === 'here' || isBuildingWorld ? ' working' : ''}${hasCard ? ' waiting' : ''}" role="button" data-run="${esc(r.id)}" tabindex="0"><title>${isSide(r) ? 'Side quests: decisions after a boss that belong to no stage, kept by month' : `${esc(Wc('world'))} ${esc(r.world)}: ${esc(title)}`} · ${esc(st)} · ${doneN} of ${levels.length} ${esc(ws('stage'))} done${openN ? ` · ${openN} open on the map` : ''}. Click to show it.</title>`;
       const rx = U.shapes.tileRx, gid = `rm-${i}`;
       svg += `<defs><linearGradient id="${gid}-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="color-mix(in srgb, ${col} ${r.isPack ? 8 : 18}%, var(--panel))"/><stop offset="1" stop-color="color-mix(in srgb, ${col} ${r.isPack ? 3 : 6}%, var(--panel))"/></linearGradient><clipPath id="${gid}-clip"><rect x="${x}" y="${y}" width="${tw}" height="${th}" rx="${rx}"/></clipPath></defs>`;
       if (isSel) svg += `<rect x="${x - 4}" y="${y - 4}" width="${tw + 8}" height="${th + 8}" rx="${rx + 4}" fill="none" stroke="var(--accent)" stroke-opacity="0.35" stroke-width="6"/><path d="M${x + tw / 2 - 7},${y - 12} h14 l-7,8 z" fill="var(--accent)"><title>The ${esc(w('world'))} shown on the map below</title></path>`;
@@ -1440,7 +1552,7 @@
     track.forEach((it, i) => {
       const pos = lay.pos[i], x = pos.x, ground = groundOf(pos);
       if (it.kind !== 'start' && it.kind !== 'end') {
-        const tone = it.kind === 'stack' ? KINDS[it.k].tone : it.kind === 'card' && it.d.via !== 'skipped' ? 'var(--accent)' : 'var(--dash)';
+        const tone = it.kind === 'stack' ? KINDS[it.k].tone : it.kind === 'card' && it.d.via !== 'skipped' ? 'var(--done)' : 'var(--dash)';
         const done = it.kind === 'card' || (it.kind === 'stack' && !it.evs.some(e => e.status === 'open'));
         svg += `<circle cx="${x}" cy="${ground}" r="9" fill="${tone}" fill-opacity="${done ? 0.9 : 0.75}" stroke="var(--stone-3)" stroke-width="2"/>`;
       }
@@ -1456,14 +1568,14 @@
         const cst = cardStatus(isDone, it.kind === 'card' ? dd.id : it.c.id), isHere = cst === 'here';
         const isBuilding = isDone && b && b.key === dd.level + '/' + dd.id;
         const isQueued = isDone && !!dd.queued;
-        const by = ground - 50, labelY = by - 8 - (i % 2) * 13;
-        svg += `<g class="block${isHere ? ' here' : ''}${isSkipped ? ' skipped' : ''}${isBuilding ? ' building' : ''}${isQueued ? ' queued' : ''}" data-jump="${it.kind === 'card' ? esc(dd.level + '/' + dd.id) : ''}"${it.kind === 'card' ? ' tabindex="0"' : ''}><title>${esc(isSkipped ? `${title}: skipped ${when(dd.at)} · it went under the line; it comes again. Click to open it in the ${Wc('step')} panel` : isQueued ? `${title} → ${dd.answer} · queued: decided, not started. Click to open it in the ${Wc('step')} panel` : isDone ? `${title} → ${dd.answer}${dd.via === 'auto' ? ' (auto-pilot)' : ''} (${when(dd.at)}) · done` : `${title}: ${STATUS[cst].word}`)}</title>`;
+        const by = ground - 50, labelY = by - 8 - (i % 2) * 17;
+        svg += `<g class="block${isHere ? ' here' : ''}${isSkipped ? ' skipped' : ''}${isBuilding ? ' building' : ''}${isQueued ? ' queued' : ''}" role="button" data-jump="${it.kind === 'card' ? esc(dd.level + '/' + dd.id) : ''}"${it.kind === 'card' ? ' tabindex="0"' : ''}><title>${esc(isSkipped ? `${title}: skipped ${when(dd.at)} · it went under the line; it comes again. Click to open it in the ${Wc('step')} panel` : isQueued ? `${title} → ${dd.answer} · queued: decided, not started. Click to open it in the ${Wc('step')} panel` : isDone ? `${title} → ${dd.answer}${dd.via === 'auto' ? ' (auto-pilot)' : ''} (${when(dd.at)}) · done` : `${title}: ${STATUS[cst].word}`)}</title>`;
         if (isSkipped) {
           // Skipped: the card went under the line, through the universe's skip mark (a pipe down, a tunnel, a hatch…).
           svg += `<path d="M${x},${ground + 9} v6" stroke="var(--dash)" stroke-width="2" stroke-dasharray="2 2"/>`;
           svg += glyph('skip', x, ground + 30, 26);
           svg += `<text x="${x}" y="${ground + 52}" font-size="${sz(9)}" font-weight="600" fill="var(--dim)" text-anchor="middle" stroke="var(--panel)" stroke-width="3" stroke-opacity="0.8" paint-order="stroke">skipped</text>`;
-          svg += `<text x="${x}" y="${labelY}" font-size="${sz(10.5)}" font-weight="600" fill="var(--dim)" text-anchor="middle" stroke="var(--panel)" stroke-width="3" stroke-opacity="0.8" paint-order="stroke">${esc(fit(title, 11))}</text>`;
+          svg += `<text x="${x}" y="${labelY}" font-size="${sz(10.5)}" font-weight="600" fill="var(--dim)" text-anchor="middle" stroke="var(--panel)" stroke-width="3" stroke-opacity="0.8" paint-order="stroke">${esc(fit(title, 18))}</text>`;
         } else {
           svg += `<rect x="${x - 17}" y="${by}" width="34" height="34" rx="7" fill="${isDone ? 'color-mix(in srgb, var(--accent) 85%, var(--panel))' : isHere ? 'color-mix(in srgb, var(--out) 14%, var(--panel))' : 'var(--panel)'}" stroke="${isDone ? 'var(--accent)' : isHere ? 'var(--out)' : 'var(--dash)'}" stroke-width="${isHere ? 2.5 : 2}"${isDone || isHere ? '' : ' stroke-dasharray="5 4"'}/>`;
           svg += glyph('swords', x, by + 17, 20, '', isDone ? '#fff' : isHere ? 'var(--out)' : 'var(--dash)');
@@ -1471,7 +1583,7 @@
           if (isQueued) svg += `<path d="M${x},${ground + 9} v6" stroke="var(--dash)" stroke-width="2" stroke-dasharray="2 2"/>` + glyph('queue', x, ground + 30, 24) + `<text x="${x}" y="${ground + 52}" font-size="${sz(9)}" font-weight="600" fill="var(--dim)" text-anchor="middle" stroke="var(--panel)" stroke-width="3" stroke-opacity="0.8" paint-order="stroke">queued</text>`;
           if (isBuilding) svg += `<circle cx="${x}" cy="${by + 17}" r="24" fill="var(--out)" fill-opacity="0.14"/><text class="now" x="${x}" y="${by + 46}" font-size="${sz(9.5)}" text-anchor="middle" fill="var(--out)" font-weight="800" stroke="var(--panel)" stroke-width="3" stroke-opacity="0.8" paint-order="stroke">${esc(say('building', 'being built'))}</text>`;
           if (isHere) svg += `<circle cx="${x}" cy="${by + 17}" r="24" fill="var(--wait)" fill-opacity="0.12"/><text class="now" x="${x}" y="${by + 46}" font-size="${sz(9.5)}" text-anchor="middle" stroke="var(--panel)" stroke-width="3" stroke-opacity="0.8" paint-order="stroke">${esc(say('yourTurn', 'waiting for you'))}</text>`;
-          svg += `<text x="${x}" y="${labelY}" font-size="${sz(10.5)}" font-weight="600" fill="var(--text)" text-anchor="middle" stroke="var(--panel)" stroke-width="3" stroke-opacity="0.8" paint-order="stroke">${esc(fit(title, 11))}</text>`;
+          svg += `<text x="${x}" y="${labelY}" font-size="${sz(10.5)}" font-weight="600" fill="var(--text)" text-anchor="middle" stroke="var(--panel)" stroke-width="3" stroke-opacity="0.8" paint-order="stroke">${esc(fit(title, 18))}</text>`;
         }
         svg += '</g>';
         return;
@@ -1487,7 +1599,7 @@
       if (open.length) svg += `<circle cx="${x}" cy="${y}" r="${(15 * scaleOf(biggest)).toFixed(1)}" fill="${KINDS[ev.kind].tone}" fill-opacity="0.16"/>`;
       svg += glyph(glyphKindOf(biggest), x, y, (ev.kind === 'pipe' ? 24 : 20) * scaleOf(biggest), faded);
       if (evs.length > 1) svg += `<text x="${x + 11}" y="${y + 5}" font-size="${sz(12)}" font-weight="800" fill="var(--text)" stroke="var(--panel)" stroke-width="3.5" stroke-opacity="0.9" paint-order="stroke">×${evs.length}</text>`;
-      if (ev.kind === 'pipe' && ev.to) svg += `<text x="${x}" y="${ground - 42}" font-size="${sz(9.5)}" fill="#fff" text-anchor="middle" font-weight="700" stroke="#15803d" stroke-width="2.5" paint-order="stroke">W${esc(ev.to.world)}${ev.to.level ? ' ' + esc(ev.to.level) : ''}</text>`;
+      if (ev.kind === 'pipe' && ev.to) svg += `<text x="${x}" y="${ground - 42}" font-size="${sz(9.5)}" fill="var(--text)" text-anchor="middle" font-weight="700" stroke="var(--panel)" stroke-width="3" stroke-opacity="0.8" paint-order="stroke">W${esc(ev.to.world)}${ev.to.level ? ' ' + esc(ev.to.level) : ''}</text>`;
       if (!open.length) svg += glyph('tick', x + 11, y - 10, 12);
       svg += '</g>';
     });
@@ -1507,7 +1619,7 @@
       }
       otherItems.forEach((dd, i) => {
         const pos = lay2.pos[i + 1], x = pos.x, ground = groundOf(pos), by = ground - 50;
-        svg += `<g class="block" data-jump="${esc(dd.level + '/' + dd.id)}" tabindex="0"><title>${esc(`${dd.title} → ${dd.answer} · road ${otherRoad}`)}</title><rect x="${x - 17}" y="${by}" width="34" height="34" rx="7" fill="var(--panel)" stroke="var(--dash)" stroke-width="2" stroke-dasharray="5 4"/>${glyph('swords', x, by + 17, 20, '', 'var(--dash)')}<text x="${x}" y="${by - 8}" font-size="${sz(10.5)}" font-weight="600" fill="var(--dim)" text-anchor="middle" stroke="var(--panel)" stroke-width="3" stroke-opacity="0.8" paint-order="stroke">${esc(fit(dd.title, 11))}</text></g>`;
+        svg += `<g class="block" role="button" data-jump="${esc(dd.level + '/' + dd.id)}" tabindex="0"><title>${esc(`${dd.title} → ${dd.answer} · road ${otherRoad}`)}</title><rect x="${x - 17}" y="${by}" width="34" height="34" rx="7" fill="var(--panel)" stroke="var(--dash)" stroke-width="2" stroke-dasharray="5 4"/>${glyph('swords', x, by + 17, 20, '', 'var(--dash)')}<text x="${x}" y="${by - 8}" font-size="${sz(10.5)}" font-weight="600" fill="var(--dim)" text-anchor="middle" stroke="var(--panel)" stroke-width="3" stroke-opacity="0.8" paint-order="stroke">${esc(fit(dd.title, 11))}</text></g>`;
       });
       svg += '</g>';
     }
@@ -1642,7 +1754,12 @@
 
   function renderMap(run) {
     const el = $('map');
-    if (!run) { el.className = ''; el.innerHTML = `<h2>${esc(Wc('world'))}</h2><div class="empty">No ${esc(w('world'))} yet. In the chat: /game on &lt;pack&gt;.</div>`; return; }
+    if (!run) {
+      el.className = 'welcome';
+      el.innerHTML = `<p class="lead">No ${esc(w('world'))} yet.</p><p>A ${esc(w('world'))} is one piece of work, decided one ${esc(w('card'))} at a time. Say what it is about and the first ${esc(w('card'))} follows.</p><p><button type="button" class="primary" data-start>Start a ${esc(w('world'))}</button> <span class="or">or type <code>/siui on</code> in the chat</span></p>`;
+      el.querySelector('[data-start]').addEventListener('click', () => { const real = document.querySelector('#roadmap [data-new]'); if (real) real.click(); });
+      return;
+    }
     const views = overview(run);
     const width = innerWidth(el);
     // The slots along the road: a forked stage's roads a and b share one slot, a above the line and b below.
@@ -1693,13 +1810,13 @@
         // The ring breathes, unless motion is unwanted: then it stands still.
         svg += `<circle class="ring" cx="${x}" cy="${y}" r="20">${lessMotion() ? '' : '<animate attributeName="r" values="18;30;18" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0;1" dur="1.6s" repeatCount="indefinite"/>'}</circle>`;
       }
-      const colour = v.state === 'done' ? 'var(--accent)' : v.state === 'current' ? 'var(--out)' : 'var(--dash)';
-      const fill = v.state === 'done' ? 'var(--accent)' : v.state === 'current' ? 'var(--out)' : 'var(--panel)';
+      const colour = v.state === 'done' ? 'var(--done)' : v.state === 'current' ? 'var(--accent)' : 'var(--dash)';
+      const fill = v.state === 'done' ? 'var(--done)' : v.state === 'current' ? 'var(--accent)' : 'var(--panel)';
       const dash = v.state === 'ahead' ? ' stroke-dasharray="4 3"' : '';
       const sel = v.level === selected ? ' selected' : '';
       const stopTitle = `${v.level}${v.title ? ' ' + v.title : ''}: ${STATUS[stageStatus(v, run)].word}${v.count ? `, ${v.decisions.length} of ${v.count} decided` : `, ${v.decisions.length} decided`}${v.chat && v.chat.length ? `, ${v.chat.length} decided in the chat` : ''}. Click to open this ${w('stage')} in the ${Wc('step')} panel.`;
       const off = isOff(v);
-      svg += `<g class="stop${sel}${v.level === workingLevel ? ' working' : ''}${off ? ' off' : ''}" data-level="${esc(v.level)}" tabindex="0"><title>${esc(stopTitle)}${v.road ? ` · road ${v.road}${v.fork && v.fork.merged === undefined ? (v.fork.onDisk === v.road ? ', on disk' : ', not on disk') : v.fork && v.fork.merged ? (v.fork.merged === v.road || v.fork.merged === 'both' ? ', merged' : ', the road not taken') : ''}` : ''}</title>`;
+      svg += `<g class="stop${sel}${v.level === workingLevel ? ' working' : ''}${off ? ' off' : ''}" role="button" data-level="${esc(v.level)}" tabindex="0"><title>${esc(stopTitle)}${v.road ? ` · road ${v.road}${v.fork && v.fork.merged === undefined ? (v.fork.onDisk === v.road ? ', on disk' : ', not on disk') : v.fork && v.fork.merged ? (v.fork.merged === v.road || v.fork.merged === 'both' ? ', merged' : ', the road not taken') : ''}` : ''}</title>`;
       if (v.fork && !v.road) svg += `<g style="color:var(--dim)"><title>Forked here: roads a and b</title>${glyph('fork', x + 24, y - 24, 16)}</g>`;
       const paired = stops.some(st => st.v === v && st.paired);
       if (v.road && !paired) svg += `<text x="${x + 20}" y="${y - 18}" font-size="${sz(11)}" font-weight="800" fill="${off ? 'var(--dim)' : 'var(--accent)'}" text-anchor="middle">${esc(v.road)}</text>`;
@@ -1708,8 +1825,8 @@
         ? `<rect class="mark" x="${x - 19}" y="${y - 19}" width="38" height="38" rx="9" fill="var(--panel)" stroke="${colour}" stroke-width="2"${dash}/>` + glyph('boss', x, y + 1, 30, '') + (v.state === 'done' ? glyph('tick', x + 16, y - 16, 14) : '')
         : `<circle class="mark" cx="${x}" cy="${y}" r="15" fill="${fill}" stroke="${colour}" stroke-width="2"${dash}/>`;
       if (v.state === 'done' && !v.isBoss) svg += `<text x="${x}" y="${y + 5}" font-size="${sz(13)}" font-weight="bold" fill="#fff" text-anchor="middle">✓</text>`;
-      if (v.state === 'current') svg += `<g class="here-mark"><polygon points="${x - 7},${y - 32} ${x + 7},${y - 32} ${x},${y - 22}" fill="var(--out)"/><text x="${x}" y="${y - 37}" font-size="${sz(11)}" fill="var(--out)" text-anchor="middle">${esc(say('here', 'you are here'))}</text></g>`;
-      const progress = v.isBoss ? STATUS[stageStatus(v, run)].word : (v.count ? `${v.decisions.length} of ${v.count}` : `${v.decisions.length} decided`);
+      if (v.state === 'current') svg += `<g class="here-mark"><polygon points="${x - 7},${y - 32} ${x + 7},${y - 32} ${x},${y - 22}" fill="var(--accent)"/><text x="${x}" y="${y - 37}" font-size="${sz(11)}" fill="var(--accent)" text-anchor="middle">${esc(say('here', 'you are here'))}</text></g>`;
+      const progress = v.isBoss ? (v.state === 'current' ? '' : STATUS[stageStatus(v, run)].word) : (v.count ? `${v.decisions.length} of ${v.count}` : `${v.decisions.length} decided`);
       if (paired) {
         const onDisk = v.fork && v.fork.merged === undefined && v.fork.onDisk === v.road, kept = v.fork && v.fork.merged !== undefined && (v.fork.merged === v.road || v.fork.merged === 'both');
         svg += `<text class="lbl" x="${x + 22}" y="${y + 4}" font-size="${sz(13)}" font-weight="bold" fill="${off ? 'var(--dim)' : 'var(--text)'}">${esc(v.level)}</text><text x="${x + 22}" y="${y + 18}" font-size="${sz(11)}" fill="var(--dim)">${esc(progress)}${onDisk ? ' · on disk' : kept ? ' · kept' : off && v.fork && v.fork.merged !== undefined ? ' · not taken' : ''}</text>`;
@@ -1947,21 +2064,22 @@
       `<marker id="${id}-dash" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1,1 L9,5 L1,9 z" fill="var(--dash)"/></marker>` +
       `<linearGradient id="${id}-tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity="0.22"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0.06"/></linearGradient>` +
       `</defs>`;
-    svg += `<text x="${midX}" y="${inHeadY}" font-size="${sz(10.5)}" fill="var(--dim)" text-anchor="middle" letter-spacing="1.2" font-weight="600">INPUTS · DROVE THE DECISION</text>`;
+    svg += `<text x="${midX}" y="${inHeadY}" font-size="${sz(10.5)}" fill="var(--dim)" text-anchor="middle" font-weight="600">Inputs: what drove the decision</text>`;
     svg += iconRow(moreIn, inHeadY - 4, 'var(--accent)', 'in');
     if (!ins.length) svg += `<text x="${midX}" y="${inY + NODE_H / 2 + 4}" font-size="${FONT}" fill="var(--dash)" text-anchor="middle">no input listed</text>`;
     else { const r = row(ins.length); ins.forEach((s, i) => { const x = r.xs[i], y = inY + r.ys[i], sure = s.use === 'used', isMissing = missing(s); const words = `${nameOf(s)}: ${edgeTitle('in', sure, isMissing, false)}${s.why ? ` (${s.why})` : ''} · ${s.path}`; svg += edge(x + r.width / 2, y + NODE_H, midX, tileY - 2, edgeStyle('var(--accent)', sure && !isMissing, isMissing), words); svg += node(s, 'in', x, y, r.width, 'var(--accent)', sure && !isMissing, false, isMissing ? `${nameOf(s)} (missing)` : nameOf(s), words); }); }
     // The decision: a rounded tile with a soft gradient and a shadow.
     svg += `<g class="tile"><title>${esc(title + (short ? '. ' + short : ''))}</title><rect x="${midX - TILE_W / 2}" y="${tileY}" width="${TILE_W}" height="${TILE_H}" rx="16" fill="url(#${id}-tile)" stroke="var(--accent)" stroke-width="1.2"/></g>`;
-    svg += `<text x="${midX}" y="${tileY + 18}" font-size="${sz(9.5)}" fill="var(--accent)" text-anchor="middle" letter-spacing="1.4" font-weight="700">DECISION</text>`;
+    svg += `<text x="${midX}" y="${tileY + 18}" font-size="${sz(9.5)}" fill="var(--dim)" text-anchor="middle" font-weight="600">Decision</text>`;
     const words = title.split(' '); const lines = []; let line = '';
     words.forEach(w => { if ((line + ' ' + w).trim().length <= 26) line = (line + ' ' + w).trim(); else { if (line) lines.push(line); line = w; } }); if (line) lines.push(line);
     const shown = lines.slice(0, 2); if (lines.length > 2) shown[1] = fitTo(shown[1] + ' ' + lines.slice(2).join(' '), 26);
     const cy = tileY + TILE_H / 2 + 8, firstY = shown.length === 1 ? cy + 4 : cy - 4;
     shown.forEach((l, i) => { svg += `<text x="${midX}" y="${firstY + i * 16}" font-size="${FONT + 0.5}" font-weight="650" fill="var(--text)" text-anchor="middle">${esc(l)}</text>`; });
     if (!outs.length) svg += `<text x="${midX}" y="${outY + NODE_H / 2 + 4}" font-size="${FONT}" fill="var(--dash)" text-anchor="middle">nothing changes</text>`;
-    else { const r = row(outs.length); outs.forEach((s, i) => { const x = r.xs[i], y = outY + r.ys[i], sure = s.use === 'used', isMissing = missing(s), changed = !isMissing && hasChanged(s.path, at, run); const w = `${nameOf(s)}: ${edgeTitle('out', sure, isMissing, changed)}${s.why ? ` (${s.why})` : ''} · ${s.path}`; svg += edge(midX, tileY + TILE_H + 2, x + r.width / 2, y - 2, edgeStyle('var(--out)', sure || changed, false), w); svg += node(s, 'out', x, y, r.width, 'var(--out)', sure || changed, changed, isMissing ? `${nameOf(s)} (new)` : nameOf(s), w); }); }
-    svg += `<text x="${midX}" y="${outHeadY}" font-size="${sz(10.5)}" fill="var(--dim)" text-anchor="middle" letter-spacing="1.2" font-weight="600">OUTPUTS · ${changedAll ? 'CHANGED' : changedSome ? 'CHANGED · WILL CHANGE' : 'WILL CHANGE'}</text>`;
+    // The lines first and the files over them: a line to a file in a lower row passes behind the file above it, not over its name.
+    else { const r = row(outs.length); let lines = '', files = ''; outs.forEach((s, i) => { const x = r.xs[i], y = outY + r.ys[i], sure = s.use === 'used', isMissing = missing(s), changed = !isMissing && hasChanged(s.path, at, run); const w = `${nameOf(s)}: ${edgeTitle('out', sure, isMissing, changed)}${s.why ? ` (${s.why})` : ''} · ${s.path}`; lines += edge(midX, tileY + TILE_H + 2, x + r.width / 2, y - 2, edgeStyle('var(--out)', sure || changed, false), w); files += node(s, 'out', x, y, r.width, 'var(--out)', sure || changed, changed, isMissing ? `${nameOf(s)} (new)` : nameOf(s), w); }); svg += lines + files; }
+    svg += `<text x="${midX}" y="${outHeadY}" font-size="${sz(10.5)}" fill="var(--dim)" text-anchor="middle" font-weight="600">Outputs: ${changedAll ? 'changed' : changedSome ? 'changed, and still to change' : 'what will change'}</text>`;
     svg += iconRow(moreOut, outHeadY - 4, 'var(--out)', 'out');
     return svg + '</svg>';
   }
@@ -2062,7 +2180,8 @@
     if (!g || g.dataset.built || !item) return;
     g.dataset.built = '1';
     const srcs = sourcesOf(item.d.sources);
-    g.innerHTML = graphSvg(item.d.title, '', srcs.slice(0, 6), item.d.at, item.run, srcs.slice(6));
+    // Drawn as wide as the place it goes in: a graph drawn wider is shown smaller, and its words with it.
+    g.innerHTML = graphSvg(item.d.title, '', srcs.slice(0, 6), item.d.at, item.run, srcs.slice(6), g.clientWidth ? g.clientWidth + 36 : 0);
     wireOpen(g);
   }
   function decisionBlock(d, run) {
@@ -2088,7 +2207,7 @@
       notes.forEach(n => { html += `<div class="noteitem"><span class="when">${esc(when(n.at))}</span><span class="text">${mdInline(n.text)}</span></div>`; });
       html += '</details>';
     }
-    html += `<div class="notebox"><textarea data-level="${esc(d.level)}" data-id="${esc(d.id)}" placeholder="Add a note on this decision…"></textarea>` +
+    html += `<div class="notebox"><textarea data-level="${esc(d.level)}" data-id="${esc(d.id)}" aria-label="A note on this decision" placeholder="Add a note on this decision…"></textarea>` +
       `<details class="menu"><summary>Save</summary><div class="items">` +
       `<button type="button" data-save>Save<small>keep it in the record</small></button>` +
       `<button type="button" data-save data-notify>Save and notify<small>keep it and send it to the chat</small></button>` +
@@ -2310,7 +2429,7 @@
     }).join('');
     try { if (shown) renderMap(shown); } catch (err) { /* the next poll redraws it */ }
     const vars = ['--bg', '--panel', '--text', '--dim', '--line', '--accent'].map(v => `${v}:${cssVar(v)}`).join(';');
-    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(state.project)}: the roadmap</title><style>:root{${vars}}body{margin:0 auto;padding:24px;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif;max-width:1100px}h1{font-size:22px}h2{font-size:17px;margin:28px 0 8px}h2 i{color:var(--dim);font-weight:400;font-size:13px}section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:14px 0}svg{max-width:100%;height:auto;display:block;margin:8px 0}details{margin:10px 0}summary{cursor:pointer}table{border-collapse:collapse;width:100%;margin:8px 0;font-size:14px}th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--dim);font-weight:600;font-size:12px}.h{margin:10px 0 2px;color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.06em}ul{margin:4px 0 8px 18px;padding:0}p.meta{color:var(--dim);font-size:13px}</style></head><body><h1>${esc(state.project)}: the roadmap</h1><p class="meta">Exported ${esc(new Date().toLocaleString())} from the Siui board · universe ${esc(U.title)}${total > 0 ? ` · cost counted ${esc(money(total))}, at API prices` : ''}</p><section><h2>${esc(Wc('roadmap'))}</h2>${roadmap}</section>${worldsHtml}</body></html>`;
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(state.project)}: the roadmap</title><style>:root{${vars}}body{margin:0 auto;padding:24px;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif;max-width:1100px}h1{font-size:22px}h2{font-size:17px;margin:28px 0 8px}h2 i{color:var(--dim);font-weight:400;font-size:13px}section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:14px 0}svg{max-width:100%;height:auto;display:block;margin:8px 0}details{margin:10px 0}summary{cursor:pointer}table{border-collapse:collapse;width:100%;margin:8px 0;font-size:14px}th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--dim);font-weight:600;font-size: 13px}.h{margin:10px 0 2px;color:var(--dim);font-size: 13px;text-transform:uppercase;letter-spacing:.06em}ul{margin:4px 0 8px 18px;padding:0}p.meta{color:var(--dim);font-size:13px}</style></head><body><h1>${esc(state.project)}: the roadmap</h1><p class="meta">Exported ${esc(new Date().toLocaleString())} from the Siui board · universe ${esc(U.title)}${total > 0 ? ` · cost counted ${esc(money(total))}, at API prices` : ''}</p><section><h2>${esc(Wc('roadmap'))}</h2>${roadmap}</section>${worldsHtml}</body></html>`;
   }
   async function doExport(kind) {
     const text = kind === 'html' ? exportHtml() : kind === 'md' ? exportMarkdown() : exportSvgOf('roadmap');
@@ -2563,9 +2682,16 @@
     $('nowhandle').textContent = `${t.name} ◂`;
     $('nowhandle').title = `Open the ${t.name.toLowerCase()}: the card, where you are, your words`;
   }
+  /** A controller that is closed takes no focus: on a wide window it is off the screen then; on a narrow one it is part of the page and always there. */
+  function syncNow() {
+    const aside = document.querySelector('aside.now');
+    aside.inert = !document.body.classList.contains('now-open') && matchMedia('(min-width: 900px)').matches;
+  }
+  matchMedia('(min-width: 900px)').addEventListener('change', syncNow);
   function setNow(isOpen, remember) {
     const was = document.body.classList.contains('now-open');
     document.body.classList.toggle('now-open', isOpen);
+    syncNow();
     drawToggle();
     if (remember) localStorage.setItem('game-board.now', isOpen ? 'open' : 'closed');
     if (was !== isOpen && document.body.classList.contains('now-docked')) redrawSoon();
@@ -2649,7 +2775,7 @@
     // The chat's dialog holds the card: under the switch "cards in the chat", or because the dialog took it (the page
     // was away, or the switch was pressed while it waited). The board shows it then and takes no answer for it.
     const inChat = !!(state && state.chatFirst) || !!(card && card.inChat);
-    const backBtn = '<div class="tools"><span class="spacer"></span><button class="small" data-back title="Take the last answer back and see its card again; the same as /game back in the chat">↶ Back</button></div>';
+    const backBtn = '<div class="tools"><span class="spacer"></span><button class="small" data-back title="Take the last answer back and see its card again; the same as /siui back in the chat">↶ Back</button></div>';
     const wireBack = () => el.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', async () => {
       if (!(await ask('Take the last answer back? Its card comes again in the chat or here.', { ok: 'Take it back' }))) return;
       const data = await post('/back', {});
@@ -2708,9 +2834,9 @@
       html += `<button class="option${o.label === card.recommended ? ' recommended' : ''}${pic ? ' pictured' : ''}" data-answer="${esc(o.label)}"${dis}>${pic}<span class="text"><span class="label">${o.label === card.recommended ? '★ ' : ''}${esc(o.label)}</span>${o.effect ? `<span class="effect">${esc(o.effect)}</span>` : ''}</span></button>`;
     });
     html += '</div>';
-    html += `<div class="other"><input type="text" id="otherText" placeholder="Or your own words…"${dis}><button class="small" id="otherSend"${dis}>Answer</button></div>`;
+    html += `<div class="other"><input type="text" id="otherText" aria-label="Your own answer" placeholder="Or your own words…"${dis}><button class="small" id="otherSend"${dis}>Answer</button></div>`;
     if (card.remaining) html += `<p class="level" style="margin-top:10px"${tip('remaining')}>Remaining in ${esc(card.level)}: ${esc(card.remaining)}</p>`;
-    html += `<div class="tools"><button class="small" data-dismiss${dis} title="Skip this card: it is kept as skipped on its stage and comes again later">↷ Dismiss</button><span class="spacer"></span><button class="small" data-back title="Take the last answer back and see its card again; the same as /game back in the chat">↶ Back</button></div>`;
+    html += `<div class="tools"><button class="small" data-dismiss${dis} title="Skip this card: it is kept as skipped on its stage and comes again later">↷ Dismiss</button><span class="spacer"></span><button class="small" data-back title="Take the last answer back and see its card again; the same as /siui back in the chat">↶ Back</button></div>`;
     if (sourcesOf(card.sources).length) html += graphSvg(full.title || card.title, full.short || card.short, card.sources, null, null, card.extraSources, innerWidth(el));
 
     el.innerHTML = html;
@@ -2731,7 +2857,7 @@
   /** The Now panel: the chat's state in words, where you are, what is open on this world, the last things that happened, quick actions. */
   function renderNow(run) {
     const el = $('nowpanel');
-    if (!run) { el.innerHTML = `<h2>Where you are</h2><div class="empty">No ${esc(w('world'))} yet. In the chat: /game on &lt;pack&gt;.</div>`; return; }
+    if (!run) { el.innerHTML = `<h2>Where you are</h2><div class="empty">No ${esc(w('world'))} yet.</div>`; return; }
     const views = overview(run);
     const here = views.find(v => v.level === selected) || views.find(v => v.state === 'current');
     const st = (state && state.status) || null;
@@ -2747,7 +2873,7 @@
       html += `<h2 style="margin-top:14px">Open on this ${esc(w('world'))} <span class="sub">${openEv.length}</span></h2><ul class="list">` + openEv.slice(0, 6).map(ev => `<li data-go="${esc(ev.level)}" tabindex="0" title="${esc(eventWords(ev))}">${iconHtml(glyphKindOf(ev), 16)} <span>${mdInline(fit(mdPlain(ev.title), 40))}</span><span class="w">${esc(ev.level)}</span></li>`).join('') + (openEv.length > 6 ? `<li class="empty" style="border:0">+${openEv.length - 6} more</li>` : '') + '</ul>';
     }
     if (recent.length) {
-      html += '<h2 style="margin-top:14px">Lately</h2><ul class="list">' + recent.map(r => `<li data-go="${esc(r.level)}"${r.key ? ` data-jump="${esc(r.key)}"` : ''} tabindex="0">${r.kind === 'card' ? iconHtml('swords', 14) : r.kind === 'chat' ? '<span class="tag" style="margin:0">chat</span>' : iconHtml(r.kind, 14)} <span>${r.building ? '<span class="tag working" style="margin:0 6px 0 0">building</span>' : ''}${esc(fit(r.text, 44))}</span><span class="w">${esc(when(new Date(r.t).toISOString()).replace(/^.*?, /, ''))}</span></li>`).join('') + '</ul>';
+      html += '<h2 style="margin-top:14px">Lately</h2><ul class="list">' + recent.map(r => `<li data-go="${esc(r.level)}"${r.key ? ` data-jump="${esc(r.key)}"` : ''} tabindex="0">${r.kind === 'card' ? iconHtml('swords', 14) : r.kind === 'chat' ? '<span class="tag" style="margin:0">chat</span>' : iconHtml(r.kind, 14)} <span>${r.building ? '<span class="tag working" style="margin:0 6px 0 0">building</span>' : ''}${esc(fit(r.text, 44))}</span><span class="w">${esc(new Date(r.t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</span></li>`).join('') + '</ul>';
     }
     html += `<div class="actions"><button class="small" data-checkpoint-now title="Commit the whole project as a save point on this stage">${iconHtml('checkpoint', 14)} Save point</button></div>`;
     el.innerHTML = html;
@@ -2808,16 +2934,26 @@
       setTabTitle();
       $('meta').textContent = run ? `${isSide(run) ? 'side quests' : `${w('world')} ${run.world} · ${packName(run)}`}${runs.length > 1 ? ` · ${runs.filter(r => !isSide(r)).length} ${ws('world')}` : ''}` : `no ${w('world')} yet`;
     });
-    step('roadmap', () => { if (changed('roadmap', [common, runs, state.packs, events, selectedRun, waitingWorld(), bld])) renderRoadmap(); });
-    step('map', () => { if (changed('map', [common, run, events, card, answered, bld, selected, state.status && state.status.state, state.sessionAlive, state.files, run ? chatTurns(run, '') : null])) renderMap(run); });
-    step('stage', () => { if (changed('stage', [common, run, view ? view.level : '', events, card, answered, bld, state.config && state.config.extended])) renderStage(run, view); });
+    step('strip', () => { if (changed('strip', [common, runs, state.packs, selectedRun, waitingWorld()])) keepingFocus('worldstrip', () => renderStrip(run)); });
+    step('roadmap', () => { if (changed('roadmap', [common, runs, state.packs, events, selectedRun, waitingWorld(), bld])) keepingFocus('roadmap', renderRoadmap); });
+    step('map', () => { if (changed('map', [common, run, events, card, answered, bld, selected, state.status && state.status.state, state.sessionAlive, state.files, run ? chatTurns(run, '') : null])) keepingFocus('map', () => renderMap(run)); });
+    step('stage', () => { if (changed('stage', [common, run, view ? view.level : '', events, card, answered, bld, state.config && state.config.extended])) keepingFocus('stage', () => renderStage(run, view)); });
     const active = document.activeElement;
     step('now', () => { if (!(active && active.id === 'sendText') && changed('now', [common, run, selected, state.status, state.sessionAlive, card, answered, events, bld])) renderNow(run); });
     const typing = active && (active.tagName === 'TEXTAREA' || (active.tagName === 'INPUT' && active.closest('form.addmark')));
     step('panel', () => { if ((force || !typing) && changed('panel', [common, run, selected, events, state.files, run ? chatTurns(run, selected) : null])) renderPanel(run); });
-    if (isNew) step('notice', () => { toast(say('newCard', 'New card waiting')); jumpToCard(); chime(); });
+    if (isNew) step('notice', () => { toast(say('newCard', 'New card waiting')); $('announce').textContent = `${say('newCard', 'New card waiting')}: ${card.title}`; jumpToCard(); chime(); });
     // The caller hears of what failed (the bar shows it) once everything that could be drawn is.
     if (failed.length) throw new Error(failed.join('; '));
+  }
+  /** Draws a section again and puts the keyboard's focus back on the same thing in it: a world, a stage, a block. */
+  function keepingFocus(id, draw) {
+    const el = $(id), at = document.activeElement;
+    const names = ['data-run', 'data-level', 'data-jump', 'data-go', 'data-fold', 'data-new'];
+    const sel = at && at !== el && el.contains(at) && at.getAttribute ? names.filter(n => at.hasAttribute(n)).map(n => `[${n}="${CSS.escape(at.getAttribute(n))}"]`).join('') : '';
+    draw();
+    const again = sel ? el.querySelector(sel) : null;
+    if (again && again.focus) again.focus({ preventScroll: true });
   }
   /** What each section was drawn from last: true, and remembered, when the parts differ from the last drawing. */
   const drawnKeys = {};
@@ -3121,12 +3257,22 @@
     const root = document.documentElement.style;
     const size = Number(theme.size);
     root.setProperty('--base', (size >= 13 && size <= 22 ? size : 17) + 'px');
-    const corners = theme.corners === 'soft' ? ['14px', '8px', '8px'] : theme.corners === 'square' ? ['4px', '3px', '4px'] : ['22px', '14px', '999px'];
+    const corners = theme.corners === 'soft' ? ['12px', '8px', '8px'] : theme.corners === 'square' ? ['4px', '3px', '4px'] : ['16px', '11px', '999px'];
     root.setProperty('--radius', corners[0]); root.setProperty('--radius-s', corners[1]); root.setProperty('--radius-btn', corners[2]);
     // Motion: "reduced" stops the signals that move, "none" every animation and transition; the stylesheet reads the attribute.
     const motion = theme.motion === 'none' || theme.motion === 'reduced' ? theme.motion : '';
     if (motion) document.documentElement.dataset.motion = motion; else delete document.documentElement.dataset.motion;
+    // The typeface: the legible face the board ships, or the system's own. It is the reader's choice, kept on this
+    // page like the colour scheme; the theme's "font" is an answer of the theme world's and switches nothing.
+    const font = fontChoice();
+    if (font === 'system') root.setProperty('--font', 'var(--font-system)'); else root.removeProperty('--font');
+    $('fontBtn').title = font === 'system' ? "Typeface: the system's own · click for Atkinson Hyperlegible, made for easy reading" : "Typeface: Atkinson Hyperlegible, made for easy reading · click for the system's own";
+    $('fontBtn').setAttribute('aria-pressed', String(font !== 'system'));
   }
+  function fontChoice() {
+    return localStorage.getItem('siui.font') === 'system' ? 'system' : 'legible';
+  }
+  $('fontBtn').addEventListener('click', () => { localStorage.setItem('siui.font', fontChoice() === 'system' ? 'legible' : 'system'); applyTheme(); if (state) render(true); });
   /** Whether moving signals are unwanted: the theme says so, or the system does. */
   const lessMotion = () => !!document.documentElement.dataset.motion || matchMedia('(prefers-reduced-motion: reduce)').matches;
 

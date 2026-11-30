@@ -183,6 +183,43 @@ class BoardServer(unittest.TestCase):
         self.assertEqual(headers["referrer-policy"], "no-referrer")
         self.assertNotIn(self.board.key, page)
 
+    def test_the_typeface_is_the_plugins_own_file_and_nothing_else_is(self):
+        fonts = os.path.join(os.path.dirname(SERVER), "fonts")
+        status, page, headers = self.board.call("GET", "/", key=False)
+        self.assertIn("font-src 'self'", headers["content-security-policy"])
+        named = re.findall(r'url\("(/fonts/[^"]+)"\)', page)
+        self.assertEqual(len(named), 2)
+        for path in named:
+            # Open like the page, which asks for it before it holds a key; the bytes of the file, kept for a day.
+            connection = http.client.HTTPConnection("127.0.0.1", self.board.port, timeout=10)
+            try:
+                connection.request("GET", path)
+                answer = connection.getresponse()
+                raw = answer.read()
+                self.assertEqual(answer.status, 200, path)
+                self.assertEqual(answer.getheader("Content-Type"), "font/woff2")
+                self.assertEqual(answer.getheader("Cache-Control"), "max-age=86400")
+                self.assertEqual(answer.getheader("X-Content-Type-Options"), "nosniff")
+            finally:
+                connection.close()
+            with open(os.path.join(fonts, path.rsplit("/", 1)[1]), "rb") as handle:
+                self.assertEqual(raw, handle.read(), path)
+        # From this machine's own address only, as the page.
+        self.assertEqual(self.board.call("GET", named[0], key=False, headers={"Host": "example.com"})[0], 403)
+        # A name of the fixed shape and no file behind it.
+        self.assertEqual(self.board.call("GET", "/fonts/no-such-face.woff2", key=False)[0], 404)
+        # Nothing else is read through that door: no other kind of file, no other folder, with the key or without.
+        for path in ("/fonts/OFL.txt", "/fonts/", "/fonts/../server.py", "/fonts/..%2fserver.py", "/fonts/%2e%2e/index.html", "/fonts/a/b.woff2",
+                     "/fonts/Atkinson.woff2", "/fonts/.woff2", "/fonts/" + "a" * 81 + ".woff2", "/fonts/server.py%00.woff2", "/fonts/a.woff2/../../server.py"):
+            for key in (False, True):
+                status, body, headers = self.board.call("GET", path, key=key)
+                self.assertIn(status, (400, 401, 403, 404), path)
+                self.assertNotEqual(headers.get("content-type"), "font/woff2", path)
+                self.assertNotIn("def make_handler", str(body), path)
+        # What the board says is still never kept by the browser.
+        self.assertEqual(self.board.call("GET", "/state")[2]["cache-control"], "no-store")
+        self.assertEqual(self.board.call("GET", "/", key=False)[2]["cache-control"], "no-store")
+
     def test_data_is_for_the_key_holder(self):
         for path in ("/state", "/head", "/universes", "/universe?name=classic"):
             self.assertEqual(self.board.call("GET", path, key=False)[0], 401, path)

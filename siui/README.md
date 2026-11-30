@@ -335,6 +335,10 @@ cost so far, how full the context window is, and each rate-limit window with its
   reduced-motion setting whatever it says) and `universe` (one of the twelve, or a
   project's own). `accent`, `contrast`, `tones`, `font`, `density`, `edges` and `map` are
   recorded only, the theme world's answers for its next run, and not applied.
+- The board's typeface is Atkinson Hyperlegible Next, made for readers with low vision and
+  shipped with the plugin (`board/fonts/`, under the SIL Open Font License beside it). The
+  page's Aa button switches to the system's own face; the choice is kept in the browser,
+  like the ◐ button's.
 
 ## Tools the model gets
 

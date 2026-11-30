@@ -91,6 +91,28 @@ class Quick(http.server.ThreadingHTTPServer):
         self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
 
 
+# The board in a frame of a given size, for a window narrower than any a browser opens. The frame is at the board's own
+# address, so the page takes its key as in a tab; what its driver leaves is copied out here, where the test reads.
+FRAME = """<!doctype html><meta charset="utf-8"><title>frame</title><body style="margin:0">
+<iframe id="f" src="/?k=%s" style="width:%dpx;height:%dpx;border:0"></iframe>
+<script>
+(async () => {
+  const sleep = ms => new Promise(done => setTimeout(done, ms));
+  for (let i = 0; i < 900; i += 1) {
+    let found = null;
+    try { found = document.getElementById('f').contentDocument.getElementById('hostile-result'); } catch (e) { /* not there yet */ }
+    if (found && found.textContent) {
+      const pre = document.createElement('pre');
+      pre.id = 'hostile-result'; pre.hidden = true; pre.textContent = found.textContent;
+      document.body.appendChild(pre);
+      return;
+    }
+    await sleep(100);
+  }
+})();
+</script>"""
+
+
 class Board:
     """The test's own board server: the real page with the driver added, and whatever state it is given."""
 
@@ -106,6 +128,7 @@ class Board:
         self.page = (text[:at] + "<script>" + driver + "</script>" + text[at:]).encode("utf-8")
         self.state, self.universe, self.exports, self.posts = state, universe, {}, []
         self.served = []  # every data call that carried the key, in order: (method, path)
+        self.fonts = []  # every file of the typeface the page asked for
         self.refused = []  # every data call that did not
         board = self
 
@@ -137,6 +160,17 @@ class Board:
                     self.send(board.page, "text/html; charset=utf-8")
                 elif path in ("/icon.svg", "/icon.png"):
                     self.send(b'<svg xmlns="http://www.w3.org/2000/svg"/>', "image/svg+xml")
+                elif re.match(r"^/fonts/[a-z0-9-]+\.woff2$", path):
+                    # The page's typeface, as the real server gives it: the plugin's own file, open like the page.
+                    try:
+                        with open(os.path.join(HERE, "..", "siui", "board", "fonts", path.rsplit("/", 1)[1]), "rb") as handle:
+                            self.send(handle.read(), "font/woff2")
+                        board.fonts.append(path.rsplit("/", 1)[1])
+                    except OSError:
+                        self.send({"error": "no such font"}, status=404)
+                elif path == "/frame":
+                    asked = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                    self.send((FRAME % (board.KEY, int(asked.get("w", ["390"])[0]), int(asked.get("h", ["800"])[0]))).encode("utf-8"), "text/html; charset=utf-8")
                 elif not self.keyed(path):
                     return
                 elif path == "/state":

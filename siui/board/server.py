@@ -173,14 +173,16 @@ def foreign_caller(handler, port):
 def page_policy(page):
     """The page's content security policy: its own two scripts by their hashes and nothing else that runs, no
     address but this server's to call or load from. A value that slipped through as markup would find no way to act.
+    Fonts are this server's own two files (the page's typeface, shipped with the plugin): none is fetched from elsewhere.
     No frame rule: the editor's own browser shows the board in a frame, and a copy framed by another site has no key
     (the browser keeps each site's storage apart), so there is nothing in it to click."""
     hashes = " ".join("'sha256-" + base64.b64encode(hashlib.sha256(script).digest()).decode("ascii") + "'"
                       for script in re.findall(rb"<script>(.*?)</script>", page, re.S))
     return ("default-src 'none'; script-src " + hashes + "; style-src 'unsafe-inline'; img-src 'self' data:; "
-            "connect-src 'self'; base-uri 'none'; form-action 'none'")
+            "font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'")
 # What a prompt to the chat may carry from the record: ids of a fixed shape. A prompt is read as the person's own
 # words, and the record is a file a cloned repository brings with it: a title could hold a sentence for the assistant.
+FONT_ROUTE = re.compile(r"^/fonts/[a-z0-9-]{1,80}\.woff2$")
 LEVEL_ID = re.compile(r"^\d+-\d+[ab]?$")
 SLUG_ID = re.compile(r"^[a-z0-9-]{1,60}$")
 COMMIT_ID = re.compile(r"^[0-9a-f]{7,64}$")
@@ -1723,7 +1725,9 @@ def make_handler(board):
                 self.send_response(status)
                 self.send_header("Content-Type", kind)
                 self.send_header("Content-Length", str(len(payload)))
-                self.send_header("Cache-Control", "no-store")
+                # Nothing of the board's is kept by the browser, but for what says otherwise (the typeface's files).
+                if not any(name.lower() == "cache-control" for name, _ in headers):
+                    self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("Referrer-Policy", "no-referrer")
                 for name, value in headers:
@@ -1778,7 +1782,7 @@ def make_handler(board):
             route = urlparse(self.path).path
             # The page and its icon are the same for everyone and may be reached from a link or a frame on another
             # site (the editor's own browser is one): a local Host is all they ask. The rest is the page's own calls.
-            if route in ("/", "/index.html", "/icon.svg", "/icon.png"):
+            if route in ("/", "/index.html", "/icon.svg", "/icon.png") or FONT_ROUTE.match(route):
                 if not board.local_host(self.headers.get("Host") or ""):
                     self.forbid()
                     return
@@ -1798,6 +1802,15 @@ def make_handler(board):
                 # One kind of line end, so the scripts the browser reads are the bytes the policy's hashes were made of.
                 page = page.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
                 self.send_bytes(page, "text/html; charset=utf-8", 200, (("Content-Security-Policy", page_policy(page)),))
+            elif FONT_ROUTE.match(route):
+                # The page's typeface: a file of the plugin's own fonts folder, by a name of a fixed shape.
+                try:
+                    with open(os.path.join(HERE, "fonts", route.rsplit("/", 1)[1]), "rb") as handle:
+                        font = handle.read()
+                except OSError:
+                    self.send_json({"error": "no such font"}, 404)
+                    return
+                self.send_bytes(font, "font/woff2", 200, (("Cache-Control", "max-age=86400"),))
             elif route in ("/icon.svg", "/icon.png"):
                 try:
                     with open(os.path.join(HERE, "..", route.lstrip("/")), "rb") as handle:
