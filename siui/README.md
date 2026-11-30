@@ -1,9 +1,10 @@
 # <img src="icon.svg" alt="" width="32"> Siui
 
-> **Status: beta.** Siui works day to day for its author. A review in November 2026 found
-> security and data-safety issues. The security findings are addressed and the board has
-> tests; the rest of the data-safety work is under way, and the plugin's own logic has no
-> tests yet. Until 1.3.0, use it on your own machine and with projects you trust.
+> **Status: 1.3.0.** A review in November 2026 found issues in security, data safety,
+> behaviour and design. All of them are addressed, and the tests run on Linux, Windows
+> and macOS at every push. Not yet proven: a full Claude Code session on a Mac, and use
+> by people other than its author. See the [changelog](../CHANGELOG.md) and the
+> [security policy](../SECURITY.md).
 
 Siui, Super intelligent Ui: a Claude Code plugin. It gives the model one way to ask: a
 decision card. The card is drawn inside Claude Code's own question dialog, so it works
@@ -34,15 +35,16 @@ there opens the explanation. The record grows in `.claude/decisions.json`.
 
 ## Requirements
 
-- A current Claude Code (the plugin API is early-access and the board was built on
-  2.1.310).
+- A current Claude Code. The plugin API is early-access; 1.3.0 was built and tested on
+  2.1.332.
 - Python 3 on PATH, for the board (standard library only): `python3`, `python` or
   `py -3`, the first that answers; `SIUI_PYTHON` in your environment names another.
 - `git`, for checkpoints and forks; without it the cards and the board still work.
 - A browser, for the board.
 - Linux, WSL, macOS or Windows. No Unix shell is needed: the board's steps run through
   one Python launcher. Built and used daily on WSL in VS Code, and run in full sessions in
-  the Claude desktop app on Windows and on a second WSL machine; macOS is untried.
+  the Claude desktop app on Windows and on a second WSL machine. On macOS the board's
+  tests pass; a full session there is still untried.
 
 ## The commands
 
@@ -101,17 +103,14 @@ holds the model to the protocol of the skill and its own AskUserQuestion is clos
 ## The board
 
 `/siui board` starts a small local server (`board/server.py`) once per project and opens
-its page in the browser. The page shows, top to bottom:
+its page in the browser. It is built to be easy on the eyes: no text under 13 px, strong
+contrast in light and dark, and a typeface made for low vision
+([more on eye comfort](../docs/eye-comfort.md)). The page shows, top to bottom:
 
-- The **roadmap**: every world as a tile on a road, solid between a world finished and
-  the next started straight after, dashed where a world was abandoned or still open,
-  dotted toward the predicted next world (the first pack not run yet); a tile glows while
-  at work, carries a progress ring, a fork badge when a stage is forked, a flag when
-  finished, and is hatched with a themed mark when abandoned; warp pipes between worlds
-  draw as arcs; the side quests sit in a corner disc. Packs not run yet show as dashed
-  worlds with a Start button. A "+ New world" button opens a dialog (a title, what the
-  world is about, and whether the chat writes a pack first or runs ad hoc) that asks the
-  chat to start it.
+- The **strip of worlds**: one chip per world with the icon of its kind (fifteen kinds,
+  read from the pack's name: scaffold, hardening, theme, release, forks…), the one shown
+  marked; finished and abandoned worlds fold into one chip, and a "+ New world" chip
+  starts another. On an empty board a welcome says what a world is and has one button.
 - The **world map**: the stages of the shown world along a path, done, here and ahead,
   the roads of a forked stage above and below the line.
 - The **stage**: the selected level drawn as a side-scrolling level, one block per card
@@ -127,6 +126,15 @@ its page in the browser. The page shows, top to bottom:
   step collapsed, the files touched as a tree with folding folders, every file a link that
   opens it in VS Code (with no `code` command on the machine its folder is shown instead;
   the board never runs a file), and a form to add a mark by hand.
+- The **roadmap**, last on the page: every world as a tile on a road, solid between a world finished and
+  the next started straight after, dashed where a world was abandoned or still open,
+  dotted toward the predicted next world (the first pack not run yet); a tile glows while
+  at work, carries a progress ring, a fork badge when a stage is forked, a flag when
+  finished, and is hatched with a themed mark when abandoned; warp pipes between worlds
+  draw as arcs; the side quests sit in a corner disc. Packs not run yet show as dashed
+  worlds with a Start button. A "+ New world" button opens a dialog (a title, what the
+  world is about, and whether the chat writes a pack first or runs ad hoc) that asks the
+  chat to start it. Picking a world here takes the page to it.
 - The **side panel** (its toggle is named by the universe: Controller in classic and
   mario, Compass, Helm…): the live card with its options, where you are, the open marks,
   lately, the save point and a box that sends text to the chat as your own words. It
@@ -135,8 +143,9 @@ its page in the browser. The page shows, top to bottom:
   running), the page's liveness, a ✔ Ready chip when a thing was built (it selects the
   decision and reads the output), the ⌨ switch that keeps cards in the chat dialog while
   the page is open, ⏵ auto for auto-pilot, the sound (a short chime when a card waits),
-  the scheme (light, dark, or the system's), the universe menu, ⇩ Export, and ⓘ the
-  legend of every icon, line and status. Export writes the project's roadmap into
+  the scheme (light, dark, or the system's), Aa for the typeface (Atkinson Hyperlegible
+  Next or the system's own), the universe menu, ⇩ Export, and ⓘ the legend of every
+  icon, line and status. Export writes the project's roadmap into
   `.claude/exports/roadmap-<date>-<time>.<ext>`: a standalone HTML page (the roadmap,
   every world's map and its decisions, folded), a Markdown report (a section per world, a
   table per stage) or an SVG poster (the roadmap drawing alone), in the universe's words
@@ -146,9 +155,12 @@ its page in the browser. The page shows, top to bottom:
 While the page is open, cards are answered on it: the live card shows with its options,
 and the chat only says the card is waiting on the board; the ⌨ switch keeps them in the
 chat instead. Close the tab and the next card comes back to the chat dialog. Keys: 1 to 4
-answer the card, j and k walk the steps, / focuses the send box, f the search, Escape
-leaves a box; tiles, stops, blocks and rows take focus and Enter opens them. Search in the
-header covers decisions, marks, levels, worlds and chat turns.
+answer the card, j and k walk the steps, / focuses the send box (and opens the side
+panel when it is closed), f the search, Escape leaves a box; chips, tiles, stops, blocks
+and rows take focus and Enter opens them. Search in the header covers decisions, marks,
+levels, worlds and chat turns. In a window under 900 px, such as VS Code's Simple
+Browser or a phone, the page is one column: the card, the send box, the board, then
+where you are.
 
 The server is the Python 3 standard library, bound to 127.0.0.1, and it answers only to
 the holder of the board's key: a random value in the run folder, which you alone can
@@ -226,7 +238,11 @@ A set file is one JSON object: `name` and `title`; `about`, one line; `words` (`
 game names of the six kinds (`enemy`, `powerup`, `challenge`, `check`, `pipe`,
 `checkpoint`); `statuses`, game words for the six statuses, shown in tooltips (optional);
 `voice`, the toasts and captions (optional); `glyphs` and `worlds`, the icons, SVG in a
-24-unit box; `palette.light` and `palette.dark`, CSS variables; `shapes` (`tileRx`,
+24-unit box (`worlds` is optional: a set that brings none wears the plain icons, one per
+kind of world, drawn in `currentColor` with cuts in `var(--ground)`); `palette.light` and
+`palette.dark`, CSS variables (a set with an `--accent` of its own shows what is finished
+in it and what is at work now in its `--out`, unless it names `--done` and `--now`; a
+`--k-…` variable of its own may colour one kind of mark); `shapes` (`tileRx`,
 `tileMotif`, `linkMotif`, the world map's `route`, the stage's `scene`: field, hills,
 slope, waves, stars, clouds, embers, lanes, tiles or rails); and `toggle`, the side
 panel's name and icon. The menu in the board's bottom bar switches the set and writes

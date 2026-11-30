@@ -27,9 +27,13 @@ files, the chat around it and the cost.
   consequences. The explanation stays folded until you ask for it.
 - The assistant writes nothing between cards while the mode is on, and creates no file
   to explain or summarise.
-- The board is a page in your browser, so the browser's zoom and your own reading
-  settings apply. The page adds a text size, a light or dark scheme (or the system's),
-  reduced motion, and twelve visual sets to pick the colours and shapes you find calm.
+- The board is drawn for tired eyes: no text under 13 px, strong contrast in light and
+  dark, one colour for what needs you, and Atkinson Hyperlegible Next, a typeface made
+  for readers with low vision (or your system's own, one button away).
+- It is a page in your browser, so the browser's zoom and your own reading settings
+  apply. The page adds a text size, a light or dark scheme (or the system's), reduced
+  motion, and twelve visual sets to pick the colours and shapes you find calm.
+- Light in the daytime, dark in a dim room: [what helps the eyes, and why](docs/eye-comfort.md).
 - A waiting card calls you without being read: a dot in the tab's title, a colour on
   the page, an optional short chime.
 
@@ -184,7 +188,7 @@ files, the chat around it and the cost.
 
 - Claude Code in VS Code, the desktop app and the terminal.
 - Linux, WSL and Windows: run in full sessions in VS Code on WSL and in the Claude desktop
-  app on Windows; macOS is expected to work and is untried.
+  app on Windows. On macOS the board's tests pass; a full session there is still untried.
 - The decision-cards skill gives the same rules, as text cards, to an assistant without
   the plugin.
 

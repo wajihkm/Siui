@@ -1,9 +1,10 @@
 # <img src="siui/icon.svg" alt="" width="32"> Siui
 
-> **Status: beta.** Siui works day to day for its author. A review in November 2026 found
-> security and data-safety issues. Both sets of findings are addressed, the board has
-> tests and the plugin's own logic its first ones; the review's findings on behaviour are
-> still open. Until 1.3.0, use it on your own machine and with projects you trust.
+> **Status: 1.3.0.** A review in November 2026 found issues in security, data safety,
+> behaviour and design. All of them are addressed, and the tests run on Linux, Windows
+> and macOS at every push. Not yet proven: a full Claude Code session on a Mac, and use
+> by people other than its author. See the [changelog](CHANGELOG.md) and the
+> [security policy](SECURITY.md).
 
 Siui is the Claude Code plugin marketplace `siui`: mods that are easier on the eyes.
 Siui (Super intelligent Ui) is its plugin: the assistant's questions drawn as decision
@@ -12,7 +13,7 @@ decision-cards is the skill, kept outside the plugin in `skills/decision-cards/`
 rules and the record, which also work with no plugin at all. The plugin ships one pack,
 `scaffold`, for a new project; a project writes its own.
 
-![A tour of Siui: one card at a time, worlds on a roadmap, each stage a level, what it cost](media/siui-tour.gif)
+![A tour of Siui: one card at a time, the world you are in first, each stage a level, every world on a roadmap, what it cost](media/siui-tour.gif)
 
 ## Quick start
 
@@ -38,18 +39,23 @@ every command, the board, the universes, the record and the configuration.
 
 ## Requirements
 
-- A current Claude Code (the plugin API is early-access and the board was built on
-  2.1.310): the VS Code extension, the desktop app or the terminal.
-- Python 3 on PATH, for the board (standard library only): `python3`, `python` or
-  `py -3`, the first that answers; `SIUI_PYTHON` in your environment names another.
+- A current Claude Code: the VS Code extension, the desktop app or the terminal. The
+  plugin API is early-access. 1.3.0 was built and tested on Claude Code 2.1.332; the
+  hooks' tests also run on the newest release at every push.
+- Python 3 on PATH, for the board (standard library only; tested on 3.10 and 3.13):
+  `python3`, `python` or `py -3`, the first that answers; `SIUI_PYTHON` in your
+  environment names another.
 - `git`, for checkpoints and forks; without it the cards and the board still work.
 - A browser, for the board.
 - Linux, WSL, macOS or Windows. No Unix shell is needed: the board's steps run through
   one Python launcher. Built and used daily on WSL in VS Code, and run in full sessions in
-  the Claude desktop app on Windows and on a second WSL machine; macOS is untried.
+  the Claude desktop app on Windows and on a second WSL machine. On macOS the board's
+  tests pass; a full session there is still untried.
 
 ## What makes it different
 
+- Easy on the eyes: large text, strong contrast, a typeface made for low vision, one
+  colour for what needs you, light and dark. [Why, and what else helps](docs/eye-comfort.md).
 - Cards: one decision at a time, two to four options with their consequences, the
   recommended one marked, an explanation behind a button. Nothing to read between cards.
 - Every decision shows its files: the ones whose facts drove it and the ones the answer
@@ -59,9 +65,9 @@ every command, the board, the universes, the record and the configuration.
 - Worlds: a pack turns a task into levels of three or four cards; the last level is the
   boss, where everything decided is reviewed and applied at once. Nothing is generated
   before the boss.
-- The board: a local page that draws the roadmap of worlds, the world map, each stage as a
+- The board: a local page that draws the world in hand first, its map, each stage as a
   side-scrolling level and each step with its decisions, notes, files and the chat around
-  it; cards are answered there while it is open.
+  it, then the roadmap of every world; cards are answered there while it is open.
 - Cost: what each decision, stage and world cost, read off the session's own ledger, on
   the board and in the exports; the model and the session's usage beside the chat's state.
 - Auto-pilot: a card with a recommendation is answered with it after a countdown; a boss,
@@ -86,6 +92,9 @@ plugin's `scaffold` or your own.
 |---|---|
 | The plugin | [siui/](siui/README.md) |
 | Why, benefits and features | [FEATURES.md](FEATURES.md) |
+| Eye comfort: what helps | [docs/eye-comfort.md](docs/eye-comfort.md) |
+| What changed in each release | [CHANGELOG.md](CHANGELOG.md) |
+| Reporting a security problem | [SECURITY.md](SECURITY.md) |
 | The skill | [skills/decision-cards/SKILL.md](skills/decision-cards/SKILL.md) |
 | The pack format | [skills/decision-cards/packs/README.md](skills/decision-cards/packs/README.md) |
 | The bundled pack | [siui/packs/scaffold.md](siui/packs/scaffold.md) |
