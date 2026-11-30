@@ -419,6 +419,18 @@ function startBoardTimers($: EngineInterface, paths: BoardPaths): void {
   }
 }
 
+/**
+ * A prompt of the plugin's own that a slash command asks for. The engine refuses one submitted from the command's
+ * own hook: the prompt would wait on the turn that hook is holding. A call nobody awaits fails unheard, so the
+ * chat was never told. It goes out from a timer instead, once the command has answered; the turn it starts sets
+ * the board's status.
+ */
+function submitAfterCommand($: EngineInterface, text: string): void {
+  $.clock.after(150, () => {
+    void $.prompt.submit({ text }).catch((error: unknown) => trace($, 'submitting the prompt a command asked for', error))
+  })
+}
+
 async function runCommand($: EngineInterface, e: { args: string }) {
   const [verb = '', ...rest] = e.args.trim().split(/\s+/)
   const root = await $.session.root()
@@ -451,10 +463,18 @@ async function runCommand($: EngineInterface, e: { args: string }) {
     await update($, isOn, () => true)
     setMode(true)
     $.ui.invalidate('tool.describe')
-    await writeStatus($, await boardPaths($, root), 'working', 'thinking')
-    void $.prompt.submit({ text: startPrompt(pack, packPath) })
+    // The status says what is true now: the chat is not at work yet. With a pack a turn follows and says "working"
+    // as it starts; with none, the chat waits for the person's words.
+    await writeStatus($, await boardPaths($, root), 'idle')
+    if (pack) {
+      submitAfterCommand($, startPrompt(pack, packPath))
 
-    return { text: pack ? `Game mode on, pack ${pack}. The first card is coming.` : 'Game mode on. Describe the task.' }
+      return { text: `Game mode on, pack ${pack}. The first card is coming.` }
+    }
+
+    // No task yet, so no turn: what the model must know rides behind the command's output, unseen by the person,
+    // and is read with the task when it comes.
+    return { text: 'Game mode on. Describe the task.', context: [startPrompt(undefined)] }
   }
 
   if (word === 'auto') {
@@ -589,11 +609,12 @@ async function runCommand($: EngineInterface, e: { args: string }) {
     await update($, history, list => list.filter(one => !(one.level === dropped.level && one.id === dropped.id)))
     // The card is named by its ids: its title is the record's text, and a prompt is read as the person's words.
     const named = isLevel(dropped.level) && /^[a-z0-9-]{1,60}$/.test(dropped.id)
-    void $.prompt.submit({
-      text: named
+    submitAfterCommand(
+      $,
+      named
         ? `Present the card ${dropped.level}/${dropped.id} again, with no text before it.`
         : 'I took back the last card I answered: present it again, with no text before it.',
-    })
+    )
 
     return { text: `Took back ${dropped.level}/${dropped.id}.` }
   }
