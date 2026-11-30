@@ -90,6 +90,13 @@ class Rules(unittest.TestCase):
         # The system's face stands behind it, for a script the files do not hold and for a reader who asks for it.
         self.assertRegex(text, r'--font: "Atkinson Hyperlegible Next", var\(--font-system\);')
 
+    def test_no_rule_sets_text_under_thirteen_pixels(self):
+        # The walk in a browser reads the sizes of what one record draws; the rules are read here, for what it does not.
+        style = page_text().split("<style>", 1)[1].split("</style>", 1)[0]
+        sizes = re.findall(r"font-size:\s*([0-9.]+)px", style) + re.findall(r"font:\s*(?:[a-z0-9]+\s+)*?([0-9.]+)px", style)
+        self.assertGreater(len(sizes), 60, "the rules were not read")
+        self.assertEqual([size for size in sizes if float(size) < 13], [])
+
     def test_the_page_names_one_command(self):
         self.assertEqual(re.findall(r"/game\b", page_text()), [], "the page still names the command by its old name")
 
@@ -164,6 +171,10 @@ class Design(unittest.TestCase):
           out.welcome = map.classList.contains('welcome');
           out.words = map.textContent.replace(/\\s+/g, ' ').trim();
           out.buttons = map.querySelectorAll('button').length;
+          const code = map.querySelector('code'), probe = document.createElement('i');
+          probe.style.color = 'var(--accent)'; map.appendChild(probe);
+          out.command = [code.textContent, getComputedStyle(code).color, getComputedStyle(probe).color, getComputedStyle(code.parentElement).color, getComputedStyle(code).whiteSpace];
+          probe.remove();
           out.shown = ['map', 'stage', 'panel', 'roadmap', 'worldstrip'].filter(shown);
           press(map.querySelector('button[data-start]')); await sleep(400);
           out.asked = document.getElementById('newworld').open;
@@ -173,6 +184,11 @@ class Design(unittest.TestCase):
         self.assertIn("No world yet.", seen["words"])
         self.assertIn("Start a world", seen["words"])
         self.assertIn("/siui on", seen["words"])
+        # The command is one piece in the accent, apart from the words around it.
+        self.assertEqual(seen["command"][0], "/siui on")
+        self.assertEqual(seen["command"][1], seen["command"][2], "the command is not in the accent")
+        self.assertNotEqual(seen["command"][1], seen["command"][3], "the command is in the colour of the words around it")
+        self.assertEqual(seen["command"][4], "nowrap")
         self.assertEqual(seen["shown"], ["map"], "an empty board draws its welcome and nothing under it")
         self.assertTrue(seen["asked"], "the welcome's button started nothing")
 
