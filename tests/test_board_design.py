@@ -389,6 +389,36 @@ class Design(unittest.TestCase):
             self.assertIn(tokens_["done"], seen["stops"], name)
             self.assertEqual(seen["pill"], tokens_["now"], name)
 
+    def test_a_world_picked_on_the_roadmap_is_brought_into_view(self):
+        # The roadmap lies under everything else. Picking a world there changes every section above it; left where
+        # it was, the window showed whatever the new world's sections happened to put there.
+        for width, address in ((1500, None), (800, "/frame?w=800&h=900")):
+            more = {"address": address} if address else {}
+            seen, _ = self.look("""
+              const at = el => Math.round(el.getBoundingClientRect().top);
+              const header = Math.round(document.querySelector('header').getBoundingClientRect().bottom);
+              out.header = header; out.height = innerHeight;
+              out.places = [];
+              for (const run of ['demo/world-1', 'demo/world-3', 'pack:release', 'demo/side', 'demo/world-2']) {
+                const tile = document.querySelector(`#roadmap [data-run="${CSS.escape(run)}"]`);
+                tile.scrollIntoView({ block: 'center' }); await sleep(250);
+                const before = scrollY;
+                tile.focus();
+                press(tile); await sleep(900);
+                const here = document.querySelector('#worldstrip .wchip.here');
+                out.places.push({ run, moved: scrollY !== before, strip: at(document.getElementById('worldstrip')), map: at(document.getElementById('map')),
+                                  chip: here ? here.dataset.run : null, focus: document.activeElement === here });
+              }
+            """, budget=60000, **more)
+            for place in seen["places"]:
+                where = f"at {width} px, after {place['run']} was picked on the roadmap"
+                self.assertEqual(place["chip"], place["run"], where)
+                # The strip stands just under the header, not behind it, and the world's map is in the window.
+                self.assertGreaterEqual(place["strip"], seen["header"], f"{where} the worlds' strip is behind the header")
+                self.assertLess(place["strip"], seen["header"] + 60, f"{where} the window is not at that world")
+                self.assertLess(place["map"], seen["height"] - 100, f"{where} the world's map is out of the window")
+                self.assertTrue(place["focus"], f"{where} the keyboard stayed behind on the roadmap")
+
     def test_the_strip_speaks_the_universes_words(self):
         universe = self.classic()
         universe["words"] = dict(universe.get("words") or {}, world="voyage")

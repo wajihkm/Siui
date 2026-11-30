@@ -454,6 +454,8 @@
   .read { display: flex; flex-direction: column; }
   .read > * { min-width: 0; }
   #worldstrip { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  /* What the page goes to stops under the header, which stays at the window's top: not behind it. */
+  #worldstrip, #map, #stage, #panel, #roadmap, #card, details.decision { scroll-margin-top: 76px; }
   .wchip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 13px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 15px; cursor: pointer; }
   .wchip small { font-size: 13px; color: var(--dim); }
   .wchip .ico { display: inline-flex; color: var(--dim); }
@@ -504,6 +506,7 @@
     .other { flex-wrap: wrap; }
     .other input { min-width: 0; flex: 1 1 100%; }
     header { flex-wrap: wrap; row-gap: 8px; }
+    #worldstrip, #map, #stage, #panel, #roadmap, #card, details.decision { scroll-margin-top: 124px; }
     header .search { order: 3; flex: 1 1 100%; }
     header .search input { width: 100%; }
     footer.bar { overflow-x: auto; }
@@ -1421,6 +1424,18 @@
     if (add) add.addEventListener('click', () => { const real = document.querySelector('#roadmap [data-new]'); if (real) real.click(); });
   }
 
+  /**
+   * After a world is picked on the roadmap, which lies under everything else: the page goes to that world, its chip
+   * in the strip and its map, and the keyboard goes with it. Left where it was, the window would show whatever the
+   * new world's sections happened to put at that height.
+   */
+  function goToPickedWorld() {
+    const strip = $('worldstrip');
+    const chip = strip.querySelector('.wchip.here');
+    if (chip) chip.focus({ preventScroll: true });
+    (strip.hidden ? $('map') : strip).scrollIntoView({ block: 'start', behavior: lessMotion() ? 'auto' : 'smooth' });
+  }
+
   function renderRoadmap() {
     const el = $('roadmap');
     const record = state && state.record;
@@ -1531,7 +1546,7 @@
     const sideOpen = side ? eventsOf(0).filter(ev => ev.status === 'open' && ev.kind !== 'checkpoint').length : 0;
     const sideBadge = side ? `<button class="sidequests${shown && shown.id === side.id ? ' selected' : ''}" data-run="${esc(side.id)}" type="button" title="Side quests: decisions after a boss that belong to no stage, kept by month · ${(side.decisions || []).length} decisions${sideOpen ? ` · ${sideOpen} open on the map` : ''}. Click to show it."><span class="disc">${iconHtml('side', 28)}${sideOpen ? `<span class="bubble">${sideOpen}</span>` : ''}</span><span class="lbl">Side quests</span></button>` : '';
     el.innerHTML = `<h2>${esc(Wc('roadmap'))} <span class="spacer"></span>${hiddenPacksHtml()}<button class="small" data-new>+ New ${esc(w('world'))}</button></h2>` + svg + (sideBadge ? `<div class="roadfoot">${sideBadge}</div>` : '');
-    el.querySelectorAll('.sidequests[data-run], .tile[data-run]').forEach(b => b.addEventListener('click', () => { selectRun(b.dataset.run); render(true); }));
+    el.querySelectorAll('.sidequests[data-run], .tile[data-run]').forEach(b => b.addEventListener('click', () => { selectRun(b.dataset.run); render(true); goToPickedWorld(); }));
     el.querySelectorAll('[data-new]').forEach(b => b.addEventListener('click', () => openNewWorld(nextWorld)));
     wireUnhide(el);
   }
