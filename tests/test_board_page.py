@@ -466,12 +466,15 @@ LEAVE = """
 
 # Looks at what was drawn when one section's drawing fails.
 LOOK_DRIVER = "(async () => {" + LEAVE + """
-  for (let i = 0; i < 60 && !document.querySelector('#card .option, #card .empty'); i += 1) await sleep(100);
+  // Until the waiting card is drawn (the page starts with a line that says there is none, so that line is no sign).
+  for (let i = 0; i < 80 && !document.querySelector('#card .option'); i += 1) await sleep(100);
+  // What the bar says at the moment the card is drawn: the failure is told then, not after the universe has loaded.
+  const liveAtOnce = (document.getElementById('live') || {}).textContent || '';
   await sleep(600);
   leave({ options: document.querySelectorAll('#card .option').length, cardTitle: (document.querySelector('#card h3') || {}).textContent || '',
           map: !!document.querySelector('#map svg'), stage: !!document.querySelector('#stage h2'), panel: document.querySelectorAll('#panel details.decision').length,
           now: (document.querySelector('#nowpanel') || {}).textContent ? true : false, roadmap: !!document.querySelector('#roadmap svg'),
-          live: (document.getElementById('live') || {}).textContent || '' });
+          live: (document.getElementById('live') || {}).textContent || '', liveAtOnce });
 })();"""
 
 # Types a note, opens a fold, then has the page draw the Step panel again, and looks at what is left of both.
@@ -559,6 +562,7 @@ class Redrawing(unittest.TestCase):
                 self.assertEqual(seen["options"], 2, f"{section} failed and the waiting card went with it: {seen}")
                 self.assertEqual(seen["cardTitle"], "Probing many services")
                 self.assertIn("planted failure", seen["live"], f"{section} failed and the page did not say so")
+                self.assertIn("planted failure", seen["liveAtOnce"], f"{section} failed and the bar still showed the card when the card was drawn")
                 if section != "pickRun":  # with no world picked there is none to draw, and the page says so in each section
                     for name in ("roadmap", "map", "panel"):
                         if name != lost:

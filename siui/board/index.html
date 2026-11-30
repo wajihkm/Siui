@@ -3179,7 +3179,9 @@
     if (json !== lastJson) {
       state = data; applyTheme(); applyScheme();
       try { render(false); lastJson = json; pageError = ''; }
-      catch (e) { pageError = (e && e.message) || String(e); console.error(e); }
+      // Said at once: the drawing may already have written the bar (a waiting card does), and what follows here
+      // waits on the universe's file; until then the bar would show the card and not the failure.
+      catch (e) { pageError = (e && e.message) || String(e); console.error(e); renderLive(); }
     }
     trackReady(data);
     const uname = ((data.config && data.config.theme) || {}).universe || 'classic';
