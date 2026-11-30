@@ -111,6 +111,10 @@ class Rules(unittest.TestCase):
                 # their makers drew them; there the tick, the ring and the words tell the two apart.)
                 self.assertGreater(apart, 50, f"{name}, {scheme}: done {found['--done']} and now {found['--now']} are too close to tell apart")
                 self.assertEqual(found["--wait"], found["--now"])
+                # A colour a universe brings for one kind of mark (--k-...) is a drawing's colour: 3 to 1 on its grounds.
+                for token in sorted(key for key in own if key.startswith("--k-")):
+                    for ground in ("--panel", "--bg"):
+                        self.assertGreaterEqual(contrast(own[token], found[ground]), 3, f"{name}, {scheme}: {token} {own[token]} on {ground}")
                 if name == "classic":
                     # The page's own look: a quiet green for done, the accent for now.
                     self.assertEqual((found["--done"], found["--now"]), (found["--out"], found["--accent"]))
@@ -188,6 +192,28 @@ class Rules(unittest.TestCase):
         self.assertEqual(len(named), 13)
         self.assertLessEqual(set(named) | {"adhoc", "side"}, set(icons))
         self.assertEqual(set(named) | {"adhoc", "side"}, set(icons), "a drawing no world can ever wear")
+
+    def test_the_software_universe_draws_in_the_themes_colours_and_holds_at_small_sizes(self):
+        with open(os.path.join(UNIVERSES, "software.json"), encoding="utf-8") as handle:
+            software = json.load(handle)
+        glyphs = software["glyphs"]
+        self.assertEqual(sorted(glyphs), sorted(["enemy", "powerup", "powerup-big", "challenge", "check", "pipe", "checkpoint", "boss", "flag", "start", "swords", "skip", "queue", "side", "abandoned"]))
+        # Its epics wear the plain set every universe falls back on: nine pages with a small badge told nothing apart.
+        self.assertNotIn("worlds", software)
+        for kind, drawing in glyphs.items():
+            # A colour of the theme or of the universe's own palette, never one written into the drawing: it follows light and dark.
+            self.assertEqual(re.findall(r"#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(", drawing), [], f"{kind} carries a colour of its own")
+            for name in set(re.findall(r"var\((--[a-z-]+)\)", drawing)):
+                if name.startswith("--k-"):
+                    for scheme in ("light", "dark"):
+                        self.assertIn(name, software["palette"][scheme], f"{kind} names {name}, which the {scheme} palette does not give")
+                else:
+                    self.assertIn(name, ("--bug", "--out", "--warn", "--accent", "--dim", "--ground"), kind)
+            # Nothing thin: a line of the drawing is 2 units of the 24 grid or more (a stroke on a filled shape only softens its corners).
+            for width in re.findall(r'fill="none" stroke="[^"]+" stroke-width="([0-9.]+)"', drawing):
+                self.assertGreaterEqual(float(width), 2, f"{kind} has a line of {width}")
+        # Two things, two drawings: a queued task was the side quests' tray.
+        self.assertEqual(len(set(glyphs.values())), len(glyphs), "two kinds share one drawing")
 
     def test_the_page_names_one_command(self):
         self.assertEqual(re.findall(r"/game\b", page_text()), [], "the page still names the command by its old name")
@@ -418,6 +444,38 @@ class Design(unittest.TestCase):
                 self.assertLess(place["strip"], seen["header"] + 60, f"{where} the window is not at that world")
                 self.assertLess(place["map"], seen["height"] - 100, f"{where} the world's map is out of the window")
                 self.assertTrue(place["focus"], f"{where} the keyboard stayed behind on the roadmap")
+
+    def test_software_epics_wear_the_plain_set_and_its_marks_are_drawn(self):
+        with open(os.path.join(UNIVERSES, "software.json"), encoding="utf-8") as handle:
+            software = json.load(handle)
+        state = self.honest()
+        state["config"]["theme"]["universe"] = "software"
+        seen, board = walk_page(BROWSER, state, software, budget=40000, driver=driver("""
+          out.universe = document.documentElement.dataset.universe;
+          press(document.querySelector('#worldstrip [data-fold]')); await sleep(400);
+          out.chips = [...document.querySelectorAll('#worldstrip .wchip[data-run]')].map(b => [b.dataset.run, (b.querySelector('svg title') || {}).textContent || '']);
+          out.words = document.querySelector('#worldstrip .wchip.here').textContent.trim();
+          // Every drawing of the universe reached the page whole: none was dropped for a shape or a value the page refuses.
+          const probe = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+          out.kinds = [probe('--k-test'), probe('--k-release')];
+          out.tiles = [...document.querySelectorAll('#roadmap .tile[data-run] .wicon')].length;
+          out.loose = [...document.querySelectorAll('#roadmap .tile[data-run] .wicon')].filter(g => /currentColor|var\\(--ground\\)/.test(g.innerHTML)).length;
+          press(document.querySelector('#exportMenu > summary')); await sleep(200);
+          press(document.querySelector('[data-export="svg"]'));
+          for (let i = 0; i < 40 && !document.getElementById('toast').classList.contains('show'); i += 1) await sleep(100);
+          await sleep(300);
+        """))
+        self.assertEqual(seen["error"], "", seen)
+        self.assertEqual(seen["universe"], "software")
+        worn = dict(seen["chips"])
+        self.assertEqual((worn["demo/world-1"], worn["demo/world-2"], worn["demo/world-3"], worn["demo/side"]), ("blocks", "shield", "bolt", "side quests"))
+        self.assertIn("Epic 2", seen["words"])
+        self.assertEqual(seen["kinds"], ["#0f766e", "#6d28d9"])
+        self.assertGreater(seen["tiles"], 3)
+        self.assertEqual(seen["loose"], 0)
+        poster = board.exports.get("svg", "")
+        self.assertIn("<svg", poster)
+        self.assertEqual(re.findall(r"var\(--|color-mix\(", poster), [], "the exported backlog leans on the page for a colour")
 
     def test_the_strip_speaks_the_universes_words(self):
         universe = self.classic()
