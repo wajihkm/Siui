@@ -1,10 +1,11 @@
 # <img src="icon.svg" alt="" width="32"> Siui
 
 > **Status: 1.3.0.** A review in November 2026 found issues in security, data safety,
-> behaviour and design. They are addressed, but for two the [changelog](../CHANGELOG.md)
-> names. The board's tests run on Linux, Windows and macOS at every push, the hooks'
-> tests on Linux. Not yet proven: a full Claude Code session on a Mac, and use by people
-> other than its author. See also the [security policy](../SECURITY.md).
+> behaviour and design. They are addressed: the last two after 1.3.0, as the
+> [changelog](../CHANGELOG.md) says. The board's tests run on Linux, Windows and macOS
+> at every push, the hooks' tests on Linux. Not yet proven: a full Claude Code session on
+> a Mac, and use by people other than its author. See also the
+> [security policy](../SECURITY.md).
 
 Siui, Super intelligent Ui: a Claude Code plugin. It gives the model one way to ask: a
 decision card. The card is drawn inside Claude Code's own question dialog, so it works
@@ -125,7 +126,8 @@ contrast in light and dark, and a typeface made for low vision
   followed, Move for a chat, skipped or side-quest decision, the chat turns around the
   step collapsed, the files touched as a tree with folding folders, every file a link that
   opens it in VS Code (with no `code` command on the machine its folder is shown instead;
-  the board never runs a file), and a form to add a mark by hand.
+  the board never runs a file, and asks before it opens one outside the project), and a
+  form to add a mark by hand.
 - The **roadmap**, last on the page: every world as a tile on a road, solid between a world finished and
   the next started straight after, dashed where a world was abandoned or still open,
   dotted toward the predicted next world (the first pack not run yet); a tile glows while

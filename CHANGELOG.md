@@ -4,8 +4,19 @@ Every release of Siui, newest first. Versions are plain numbers, and so are the 
 
 ## Unreleased
 
+The two findings 1.3.0 left open are closed here.
+
+### Security
+
+- A file outside the project that the record names as a source is opened in your editor
+  only after you said yes to its whole path. A click alone opened it before. This was the
+  last open security finding of the review.
+
 ### Changed
 
+- Labels say their parts with a colon and commas: "World 3: page-shape", "4 cards
+  answered, 1 ahead, 4 open". The chains of middle dots are gone from what you read;
+  tooltips and exports are as they were.
 - The ten other themed universes wear the plain world icons too. Each drew one motif
   nine times with a small badge, and at the size of the strip no kind could be told from
   another. Their own look stays in the tiles, the marks, the words and the colours.
