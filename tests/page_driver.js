@@ -4,6 +4,10 @@
 // test to read from the page's final markup.
 (async () => {
   const sleep = ms => new Promise(done => setTimeout(done, ms));
+  // A pause in real time. `sleep` counts on the browser's test clock, which runs ahead whenever nothing is due and
+  // stands still while a request is out: so a request the test's server holds for a moment lets real time pass and
+  // spends none of the walk's budget.
+  const realTime = ms => fetch('/wait?ms=' + ms, { cache: 'no-store' }).then(() => undefined, () => undefined);
   const out = { done: false, steps: 0, live: [], links: [], pwn: 0, asked: false, save: 'not reached', control: false, controlFired: false, tiles: 0, chips: 0, stops: 0, good: 0, style: '', error: '', pageError: '' };
   const pre = document.createElement('pre');
   pre.id = 'hostile-result'; pre.hidden = true;
@@ -94,13 +98,16 @@
         // What follows the name runs when the page hears the dialog close, and the browser sends that word in its
         // own time: on macOS, without a window, later than any pause this walk could count out on its clock (the
         // clock here is the browser's test clock, which runs ahead whenever nothing is due). So the close is waited
-        // for as what it is, an event; the page's own listener was added first and has run by then.
-        const closed = new Promise(done => document.getElementById('ask').addEventListener('close', () => done(), { once: true }));
+        // for as what it is, an event; the page's own listener was added first and has run by then. And it is
+        // waited for in real time: while this walk only waits, the page's own polling runs the test clock on, and
+        // the walk's whole budget went by before the word came (macOS, the walk with the smallest budget).
+        let isClosed = false;
+        document.getElementById('ask').addEventListener('close', () => { isClosed = true; }, { once: true });
         ok.click();
         out.save = 'name given, waiting for the dialog to close';
         note('save point named');
-        await closed;
-        out.save = 'name given, waiting for the question';
+        for (let i = 0; i < 100 && !isClosed; i += 1) await realTime(100);
+        out.save = isClosed ? 'name given, waiting for the question' : 'name given, and ten seconds later the dialog had not said it closed';
         // The page now asks the server, and the clock waits while a request is out.
         for (let i = 0; i < 60 && !document.querySelector('#ask[open] [data-alt]:not([hidden])'); i += 1) await sleep(100);
         note('save point new files');

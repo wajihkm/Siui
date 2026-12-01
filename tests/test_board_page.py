@@ -171,6 +171,12 @@ class Board:
                         board.fonts.append(path.rsplit("/", 1)[1])
                     except OSError:
                         self.send({"error": "no such font"}, status=404)
+                elif path == "/wait":
+                    # A pause in real time for the page's driver: the browser's test clock stands still while this
+                    # request is out. No call of the page's own, so it is on neither list.
+                    asked = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                    time.sleep(min(max(int((asked.get("ms") or ["100"])[0]), 0), 1000) / 1000)
+                    self.send({})
                 elif path == "/frame":
                     asked = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
                     self.send((FRAME % (board.KEY, int(asked.get("w", ["390"])[0]), int(asked.get("h", ["800"])[0]))).encode("utf-8"), "text/html; charset=utf-8")
@@ -333,7 +339,7 @@ class HostilePage(unittest.TestCase):
         self.check(notes, board, drawn=False)
 
     def test_every_call_of_the_page_carries_the_key(self):
-        notes, board = walk_page(BROWSER, hostile.base_state(), hostile.payload("u.none"), budget=20000)
+        notes, board = walk_page(BROWSER, hostile.base_state(), hostile.payload("u.none"), budget=60000)
         self.assertTrue(notes["done"], notes)
         # The one call without it is the page trying the key it was given.
         self.assertEqual(board.refused, [])
