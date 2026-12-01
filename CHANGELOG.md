@@ -2,6 +2,14 @@
 
 Every release of Siui, newest first. Versions are plain numbers, and so are the tags.
 
+## Unreleased
+
+### Fixed
+
+- A machine that went to sleep at one point of the wait for a card's answer woke to the
+  card sent back to the chat. A sleep is now seen wherever it begins, by the wait and by
+  the board server's watchdog.
+
 ## 1.3.0 (2026-11-30)
 
 The release that closes the review of November 2026: its findings on security, data
