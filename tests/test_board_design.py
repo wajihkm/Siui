@@ -279,6 +279,11 @@ READY = """
   await sleep(600);
   const press = el => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
   const shows = el => !!el && el.getClientRects().length > 0;
+  // A pause in real time: `sleep` counts on the browser's test clock, which stands still while a request is out, so a
+  // request the test's server holds lets real time pass. What a dialog's closing sets off comes in real time: a
+  // test waits for it with `until`, for up to ten seconds, and never by counting sleeps.
+  const realTime = ms => fetch('/wait?ms=' + ms, { cache: 'no-store' }).then(() => undefined, () => undefined);
+  const until = async (isSo, tries = 100) => { for (let i = 0; i < tries && !isSo(); i += 1) await realTime(100); return !!isSo(); };
   const unfold = async () => { document.querySelectorAll('details:not([open])').forEach(d => { d.open = true; }); await sleep(180); };
   /** Goes through every world of the strip and the first stages of each, every fold open, calling `look(where)` at each stop. */
   const everywhere = async look => {
@@ -603,16 +608,19 @@ class Design(unittest.TestCase):
           const link = () => document.querySelector('#panel [data-path="/elsewhere/notes.txt"]');
           out.found = !!link();
           const dialog = document.getElementById('ask');
-          const answer = async how => { for (let i = 0; i < 40 && !dialog.open; i += 1) await sleep(50); const said = dialog.querySelector('.asktext').textContent; if (how === 'ok') dialog.querySelector('[value=ok]').click(); else dialog.close('cancel'); await sleep(500); return said; };
+          const toast = document.getElementById('toast');
+          const answer = async how => { await until(() => dialog.open); const said = dialog.querySelector('.asktext').textContent; if (how === 'ok') dialog.querySelector('[value=ok]').click(); else dialog.close('cancel'); return said; };
           // A click: the question, with the whole path to read. No is no.
           press(link());
           out.asked = await answer('cancel');
-          out.toastAfterNo = document.getElementById('toast').classList.contains('show') ? document.getElementById('toast').textContent : '';
-          // A click again, and yes.
+          await until(() => false, 8);
+          out.toastAfterNo = toast.classList.contains('show') ? toast.textContent : '';
+          // A click again, and yes. What the yes sets off comes when the browser says the dialog closed.
           press(link());
           out.askedAgain = await answer('ok');
           out.okWord = dialog.querySelector('[value=ok]').textContent;
-          out.toastAfterYes = document.getElementById('toast').textContent;
+          out.opened = await until(() => toast.textContent === 'Opened in VS Code');
+          out.toastAfterYes = toast.textContent;
           // A file of the project opens with no question (the test's server answers every other call with an error of its own).
           const inside = document.querySelector('#panel [data-path="README.md"]');
           if (inside) { press(inside); await sleep(400); }
@@ -626,7 +634,8 @@ class Design(unittest.TestCase):
         opens = [body for path, body in board.posts if path == "/open" and str(body.get("path")).startswith("/elsewhere/")]
         # The first click asked the server and got the question; after the no, nothing more; the second click asked again and then sent the yes.
         self.assertEqual([one.get("outside") for one in opens], [None, None, True], opens)
-        self.assertEqual(seen["toastAfterNo"], "", "a no opened something, or said so")
+        self.assertNotIn("Opened", seen["toastAfterNo"], "a no opened something, or said so")
+        self.assertTrue(seen["opened"], f"the yes opened nothing: the page said {seen['toastAfterYes']!r}")
         self.assertEqual(seen["toastAfterYes"], "Opened in VS Code")
     def test_no_label_chains_its_parts_with_middle_dots(self):
         # "World 3 · page-shape · 5 worlds" reads as a template and slowly: a label says its parts with a colon and
@@ -661,6 +670,36 @@ class Design(unittest.TestCase):
         self.assertRegex(seen["header"][1], r"^(side quests|world \d+: [\w-]+)(, \d+ worlds)?$")
         self.assertRegex(seen["chip"], r"^(Side quests|World \d+: )")
         self.assertNotIn("\u00b7", seen["bar"])
+
+    def test_a_question_asked_again_is_not_answered_by_the_closing_of_the_one_before(self):
+        # The browser says in its own time that a dialog closed. A question put while that word is still on its way
+        # (the same button pressed again at once, a slow machine) took the late word for its own answer, a no, and
+        # the yes that followed did nothing.
+        seen, board = self.look("""
+          const abandon = () => document.querySelector('#map [data-abandon]');
+          const dialog = document.getElementById('ask');
+          press(abandon());
+          out.first = dialog.open;
+          dialog.close('cancel');
+          press(abandon());                    // asked again before the browser has said the first one closed
+          out.second = dialog.open;
+          await until(() => false, 6);         // real time: the late word arrives now
+          out.stillAsked = dialog.open;
+          dialog.querySelector('[value=ok]').click();
+          out.told = await until(() => document.getElementById('toast').classList.contains('show'), 60);
+          // And a yes given just before a new question is still a yes: it is not turned into a no by the question after it.
+          press(abandon());
+          dialog.querySelector('[value=ok]').click();
+          press(abandon());
+          await until(() => false, 6);
+          dialog.close('cancel');
+          await until(() => false, 6);
+        """, budget=40000)
+        self.assertEqual((seen["first"], seen["second"], seen["stillAsked"]), (True, True, True), seen)
+        abandoned = [body for path, body in board.posts if path == "/abandon"]
+        self.assertGreaterEqual(len(abandoned), 1, "the yes to the question asked again did nothing")
+        self.assertEqual(len(abandoned), 2, "one yes for the question asked again, one for the yes given just before a new question")
+        self.assertEqual({one.get("world") for one in abandoned}, {2})
 
     def test_the_strip_speaks_the_universes_words(self):
         universe = self.classic()

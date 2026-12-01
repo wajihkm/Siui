@@ -23,6 +23,9 @@ The two findings 1.3.0 left open are closed here.
 
 ### Fixed
 
+- A question on the board that was put again before the browser had reported the closing
+  of the one before took that late report for its own answer, a no; the yes that followed
+  did nothing. A question now ignores a closing that is not its own.
 - A machine that went to sleep at one point of the wait for a card's answer woke to the
   card sent back to the chat. A sleep is now seen wherever it begins, by the wait and by
   the board server's watchdog.

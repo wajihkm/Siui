@@ -1178,19 +1178,32 @@
     if (state) render(true);
   }
   /** An in-page confirm (no `value`) or prompt (a `value` to edit): the browser's own are blocked inside VS Code's Simple Browser. With `alt`, a confirm has a second choice and resolves 'alt' for it. */
+  /** The question in the dialog now, if any: how to end it with what the dialog said. */
+  let endAsk = null;
   function ask(text, { ok = 'OK', value = null, alt = '' } = {}) {
     return new Promise(resolve => {
       const d = $('ask'), input = d.querySelector('.askinput'), okBtn = d.querySelector('[value=ok]'), altBtn = d.querySelector('[data-alt]');
       const isPrompt = value !== null;
+      // One question at a time. The one before ends with what the dialog said when it closed, should the browser
+      // not have told yet; left standing open, it ends as a no.
+      if (endAsk) endAsk(d.open ? '' : d.returnValue);
       d.querySelector('.asktext').textContent = text;
       okBtn.textContent = ok;
       altBtn.hidden = !alt || isPrompt; altBtn.textContent = alt;
       input.hidden = !isPrompt;
       if (isPrompt) input.value = value;
-      const onClose = () => { d.removeEventListener('close', onClose); resolve(d.returnValue === 'ok' ? (isPrompt ? input.value : true) : d.returnValue === 'alt' && !isPrompt ? 'alt' : (isPrompt ? null : false)); };
+      const end = said => {
+        d.removeEventListener('close', onClose);
+        if (endAsk === end) endAsk = null;
+        resolve(said === 'ok' ? (isPrompt ? input.value : true) : said === 'alt' && !isPrompt ? 'alt' : (isPrompt ? null : false));
+      };
+      // The browser says in its own time that the dialog closed, and that word can come late. One that arrives while
+      // the dialog stands open is of an earlier closing: it is no answer to this question.
+      const onClose = () => { if (!d.open) end(d.returnValue); };
+      endAsk = end;
       d.addEventListener('close', onClose);
       d.returnValue = '';
-      d.showModal();
+      if (!d.open) d.showModal();
       if (isPrompt) { input.focus(); input.select(); } else okBtn.focus();
     });
   }
@@ -1204,8 +1217,9 @@
       ws.innerHTML = runs.map(r => `<option value="${esc(r.world)}"${r.world === curWorld ? ' selected' : ''}>${isSide(r) ? 'Side quests' : esc(`${Wc('world')} ${r.world}: ${packName(r)}`)}</option>`).join('');
       const fill = () => { const r = runs.find(x => String(x.world) === ws.value); ls.innerHTML = r ? overview(r).map(v => `<option value="${esc(v.level)}"${v.level === curLevel ? ' selected' : ''}>${esc(v.level)} ${esc(v.title)}</option>`).join('') : ''; };
       ws.onchange = fill; fill();
-      const onClose = () => { d.removeEventListener('close', onClose); resolve(d.returnValue === 'ok' && ls.value ? { world: Number(ws.value), level: ls.value } : null); };
-      d.addEventListener('close', onClose); d.returnValue = ''; d.showModal();
+      // As in `ask`: a word of closing that arrives while this dialog stands open is of an earlier closing.
+      const onClose = () => { if (d.open) return; d.removeEventListener('close', onClose); resolve(d.returnValue === 'ok' && ls.value ? { world: Number(ws.value), level: ls.value } : null); };
+      d.addEventListener('close', onClose); d.returnValue = ''; if (!d.open) d.showModal();
     });
   }
   $('move').querySelector('[data-cancel]').addEventListener('click', () => $('move').close('cancel'));
