@@ -212,6 +212,10 @@ class Rules(unittest.TestCase):
         self.assertEqual(sorted(glyphs), sorted(["enemy", "powerup", "powerup-big", "challenge", "check", "pipe", "checkpoint", "boss", "flag", "start", "swords", "skip", "queue", "side", "abandoned"]))
         # Its epics wear the plain set every universe falls back on: nine pages with a small badge told nothing apart.
         self.assertNotIn("worlds", software)
+        # So do the worlds of every other shipped universe: each drew one motif nine times with a badge of 7 px, and
+        # at the size the strip shows them no kind could be told from another.
+        for name, universe in universes():
+            self.assertNotIn("worlds", universe, f"{name} brings world icons of its own again")
         for kind, drawing in glyphs.items():
             # A colour of the theme or of the universe's own palette, never one written into the drawing: it follows light and dark.
             self.assertEqual(re.findall(r"#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(", drawing), [], f"{kind} carries a colour of its own")
@@ -486,6 +490,29 @@ class Design(unittest.TestCase):
                 self.assertLess(place["strip"], seen["header"] + 60, f"{where} the window is not at that world")
                 self.assertLess(place["map"], seen["height"] - 100, f"{where} the world's map is out of the window")
                 self.assertTrue(place["focus"], f"{where} the keyboard stayed behind on the roadmap")
+
+    def test_every_universe_tells_the_kinds_of_world_apart(self):
+        # In each shipped universe the same five worlds wear five different icons, and the side quests the universe's own.
+        packs = (("world-1-scaffold", "blocks"), ("hardening", "shield"), ("world-4-theme", "palette"), ("world-13-release", "rocket"), ("world-9-forks", "branch"))
+        for name, universe in universes():
+            state = self.honest()
+            state["config"]["theme"]["universe"] = name
+            for at, (pack, _) in enumerate(packs):
+                world = 10 + at
+                state["record"]["runs"].append({"id": f"demo/world-{world}", "target": "demo", "pack": pack, "world": world, "startedAt": "2026-10-12", "finishedAt": "2026-10-13",
+                                                "levels": {f"{world}-1": "done"}, "levelTitles": {f"{world}-1": "One"}, "levelCounts": {f"{world}-1": 1}, "plan": [], "decisions": []})
+            seen, _ = walk_page(BROWSER, state, universe, budget=30000, driver=driver("""
+              out.universe = document.documentElement.dataset.universe;
+              press(document.querySelector('#worldstrip [data-fold]')); await sleep(400);
+              const worn = el => ((el.querySelector('svg title') || {}).textContent || '');
+              out.chips = [...document.querySelectorAll('#worldstrip .wchip[data-run]')].map(b => [b.dataset.run, worn(b), b.querySelector('svg').innerHTML.length]);
+            """))
+            self.assertEqual(seen["error"], "", seen)
+            self.assertEqual(seen["universe"], name)
+            worn = {run: icon for run, icon, _ in seen["chips"]}
+            self.assertEqual([worn.get(f"demo/world-{10 + at}") for at in range(len(packs))], [icon for _, icon in packs], name)
+            drawn = {run: size for run, _, size in seen["chips"]}
+            self.assertGreater(drawn["demo/side"], 60, f"{name}: the side quests have no drawing")
 
     def test_software_epics_wear_the_plain_set_and_its_marks_are_drawn(self):
         with open(os.path.join(UNIVERSES, "software.json"), encoding="utf-8") as handle:

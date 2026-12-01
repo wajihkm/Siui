@@ -4,6 +4,12 @@ Every release of Siui, newest first. Versions are plain numbers, and so are the 
 
 ## Unreleased
 
+### Changed
+
+- The ten other themed universes wear the plain world icons too. Each drew one motif
+  nine times with a small badge, and at the size of the strip no kind could be told from
+  another. Their own look stays in the tiles, the marks, the words and the colours.
+
 ### Fixed
 
 - A machine that went to sleep at one point of the wait for a card's answer woke to the
