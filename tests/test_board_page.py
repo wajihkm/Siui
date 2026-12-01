@@ -209,6 +209,11 @@ class Board:
                     self.send({"ok": True, "path": hostile.payload("p.export.path")})
                 elif path == "/prompt":
                     self.send({"ok": True})
+                elif path == "/open" and str(body.get("path") or "").startswith("/elsewhere/"):
+                    # A source outside the project, as the real server treats it: the question first, the file only
+                    # with the person's yes.
+                    self.send({"ok": True, "how": "editor"} if body.get("outside") is True else
+                              {"ok": False, "ask": "outside", "path": str(body.get("path")), "error": "outside the project: ask first"})
                 elif path == "/checkpoint" and "newFiles" not in body:
                     # The question about new files: their names are the project's own.
                     self.send({"ok": False, "ask": "newFiles", "files": [hostile.payload("p.new.1"), hostile.payload("p.new.2")],

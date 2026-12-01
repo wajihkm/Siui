@@ -593,6 +593,42 @@ class Design(unittest.TestCase):
         self.assertEqual(seen["scheme"], "dark", "the scheme chosen before the renaming is not in force at the first paint")
         self.assertEqual((seen["shown"], seen["stage"]), ("demo/world-1", "1-2"))
 
+    def test_a_file_outside_the_project_is_opened_only_after_a_yes(self):
+        state = self.honest()
+        state["record"]["runs"][1]["decisions"][0]["sources"].append({"path": "/elsewhere/notes.txt", "role": "in", "use": "used"})
+        state["files"]["/elsewhere/notes.txt"] = {"exists": True, "size": 2048, "mtime": 1760000000.0, "isDir": False}
+        seen, board = self.look("""
+          press(document.querySelectorAll('#map .stop')[0]); await sleep(400);
+          await unfold();
+          const link = () => document.querySelector('#panel [data-path="/elsewhere/notes.txt"]');
+          out.found = !!link();
+          const dialog = document.getElementById('ask');
+          const answer = async how => { for (let i = 0; i < 40 && !dialog.open; i += 1) await sleep(50); const said = dialog.querySelector('.asktext').textContent; if (how === 'ok') dialog.querySelector('[value=ok]').click(); else dialog.close('cancel'); await sleep(500); return said; };
+          // A click: the question, with the whole path to read. No is no.
+          press(link());
+          out.asked = await answer('cancel');
+          out.toastAfterNo = document.getElementById('toast').classList.contains('show') ? document.getElementById('toast').textContent : '';
+          // A click again, and yes.
+          press(link());
+          out.askedAgain = await answer('ok');
+          out.okWord = dialog.querySelector('[value=ok]').textContent;
+          out.toastAfterYes = document.getElementById('toast').textContent;
+          // A file of the project opens with no question (the test's server answers every other call with an error of its own).
+          const inside = document.querySelector('#panel [data-path="README.md"]');
+          if (inside) { press(inside); await sleep(400); }
+          out.askedForInside = dialog.open;
+        """, state=state, budget=40000)
+        self.assertTrue(seen["found"], "the decision's source outside the project is not on the page")
+        self.assertIn("outside the project", seen["asked"])
+        self.assertIn("/elsewhere/notes.txt", seen["asked"], "the question does not show the path")
+        self.assertEqual(seen["okWord"], "Open")
+        self.assertFalse(seen["askedForInside"], "a file of the project was asked about")
+        opens = [body for path, body in board.posts if path == "/open" and str(body.get("path")).startswith("/elsewhere/")]
+        # The first click asked the server and got the question; after the no, nothing more; the second click asked again and then sent the yes.
+        self.assertEqual([one.get("outside") for one in opens], [None, None, True], opens)
+        self.assertEqual(seen["toastAfterNo"], "", "a no opened something, or said so")
+        self.assertEqual(seen["toastAfterYes"], "Opened in VS Code")
+
     def test_the_strip_speaks_the_universes_words(self):
         universe = self.classic()
         universe["words"] = dict(universe.get("words") or {}, world="voyage")

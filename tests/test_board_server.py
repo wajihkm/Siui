@@ -6,6 +6,7 @@ caller would ask. Standard library only; the two tests that open the page need a
 
     python3 -m unittest discover -s tests -v
 """
+import argparse
 import base64
 import hashlib
 import http.client
@@ -1397,6 +1398,73 @@ class AnotherUser(unittest.TestCase):
         key = self.board.key
         with open(os.path.join(self.run_folder, "key"), encoding="ascii") as handle:
             self.assertEqual(handle.read().strip(), key, "another user made the key change")
+
+
+class FilesOutsideTheProject(unittest.TestCase):
+    """A source the record names outside the project is opened only after the person said yes to its path."""
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("siui_board_server_outside", SERVER)
+        cls.server = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.server)
+
+    def setUp(self):
+        self.folder = os.path.realpath(tempfile.mkdtemp(prefix="siui-test-outside-"))
+        self.root = os.path.join(self.folder, "project")
+        os.makedirs(os.path.join(self.root, ".claude"))
+        self.inside = os.path.join(self.root, "README.md")
+        self.outside = os.path.join(self.folder, "elsewhere", "notes.txt")
+        self.unnamed = os.path.join(self.folder, "elsewhere", "secret.txt")
+        os.makedirs(os.path.dirname(self.outside))
+        for path in (self.inside, self.outside, self.unnamed):
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write("words\n")
+        held = record()
+        held["runs"][0]["decisions"][0]["sources"] = [{"path": "README.md", "role": "in", "use": "used"}, {"path": self.outside, "role": "in", "use": "used"},
+                                                      {"path": "../elsewhere/notes.txt", "role": "out", "use": "maybe"}]
+        with open(os.path.join(self.root, ".claude", "decisions.json"), "w", encoding="utf-8") as handle:
+            json.dump(held, handle)
+        self.board = self.server.Board(argparse.Namespace(root=self.root, run=os.path.join(self.folder, "run"), record=".claude/decisions.json",
+                                                          chat=".claude/chat-log.jsonl", port=0, ipc=""), serving=False)
+
+    def tearDown(self):
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def ask(self, body):
+        """What the server answers, and what it had opened: (answer, the paths handed to an editor or a folder view)."""
+        opened = []
+        with mock.patch.object(self.server, "find_remote_code", return_value=None), \
+                mock.patch.object(self.server, "open_locally", side_effect=lambda path: (opened.append(path), ("", "editor"))[1]):
+            return self.board.open_file(body), opened
+
+    def test_a_click_alone_opens_no_file_outside_the_project(self):
+        for spelled in (self.outside, "../elsewhere/notes.txt"):
+            answer, opened = self.ask({"path": spelled})
+            self.assertEqual((answer["ok"], answer.get("ask"), answer.get("path")), (False, "outside", self.outside), spelled)
+            self.assertEqual(opened, [], "a file outside the project was opened before anyone was asked")
+            # Anything but a plain yes is no yes.
+            for said in ("true", 1, "yes", None, False):
+                answer, opened = self.ask({"path": spelled, "outside": said})
+                self.assertEqual((answer.get("ask"), opened), ("outside", []), repr(said))
+
+    def test_with_the_persons_yes_it_opens(self):
+        answer, opened = self.ask({"path": self.outside, "outside": True})
+        self.assertEqual((answer, opened), ({"ok": True, "how": "editor"}, [self.outside]))
+
+    def test_a_file_of_the_project_opens_without_a_question(self):
+        answer, opened = self.ask({"path": "README.md"})
+        self.assertEqual((answer, opened), ({"ok": True, "how": "editor"}, [self.inside]))
+
+    def test_a_yes_opens_nothing_the_record_does_not_name_and_nothing_on_another_machine(self):
+        answer, opened = self.ask({"path": self.unnamed, "outside": True})
+        self.assertEqual((answer["ok"], opened), (False, []))
+        self.assertIn("not a source the record names", answer["error"])
+        self.assertNotIn("ask", answer)
+        for path in ("//evil.example/share/x.txt", "\\\\evil.example\\share\\y.txt"):
+            answer, opened = self.ask({"path": path, "outside": True})
+            self.assertEqual((answer["ok"], opened), (False, []), path)
+            self.assertIn("another machine", answer["error"])
 
 
 class OpeningFiles(unittest.TestCase):

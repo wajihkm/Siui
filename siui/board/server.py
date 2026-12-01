@@ -1675,7 +1675,8 @@ class Board:
         return {"ok": True}
 
     def open_file(self, body):
-        """Opens a file in VS Code: one under the project, or one the record names as a source of some decision."""
+        """Opens a file in VS Code: one under the project, or one the record names as a source of some decision.
+        A source outside the project is opened only after the person said yes to its whole path (`outside`)."""
         given = str(body.get("path") or "").strip()
         if not given:
             return {"ok": False, "error": "path is required"}
@@ -1690,6 +1691,11 @@ class Board:
             named = {self.resolve(path) for path in self.source_paths(record)} if isinstance(record, dict) else set()
             if absolute not in named:
                 return {"ok": False, "error": "outside the project and not a source the record names"}
+            # The record is a file of the project, and a project that came from elsewhere can name any file of this
+            # machine as a source. So a click alone opens none of them: the page is told to ask, with the whole
+            # path for the person to read, and sends this call again with their yes.
+            if body.get("outside") is not True:
+                return {"ok": False, "ask": "outside", "path": absolute, "error": "outside the project: ask first"}
         if not os.path.exists(absolute):
             return {"ok": False, "error": "not there yet"}
         code = find_remote_code()

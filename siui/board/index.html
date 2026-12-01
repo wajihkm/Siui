@@ -2185,8 +2185,14 @@
 
   /** Opens a file of the project in the editor; with no editor command on this machine, its folder shows it. The board never runs a file. */
   async function openPath(path) {
-    const opened = await post('/open', { path });
-    if (opened) toast(opened.how === 'folder' ? 'Shown in its folder: no editor command (code) was found' : 'Opened in VS Code');
+    let opened = await post('/open', { path }, true);
+    if (opened && opened.ask === 'outside') {
+      // A file outside the project: the record can name any file of this machine, so none is opened on a click alone.
+      const yes = await ask(`This file is outside the project. Open it in your editor? ${String(opened.path || path)}`, { ok: 'Open' });
+      if (yes !== true) return;
+      opened = await post('/open', { path, outside: true });
+    }
+    if (opened && opened.ok === true) toast(opened.how === 'folder' ? 'Shown in its folder: no editor command (code) was found' : 'Opened in VS Code');
   }
   function wireOpen(el) {
     el.querySelectorAll('a[data-path], .gnode[data-path]').forEach(a => a.addEventListener('click', e => {

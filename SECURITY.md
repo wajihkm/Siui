@@ -38,8 +38,9 @@ The latest release. Older releases get no fixes: update the plugin from its mark
 ## Known limits
 
 - Siui is for one person on one machine. A record shared by a team is not supported.
-- A file outside the project that the record names as a source can be opened in your
-  editor from the board. It is never run, and a path on another machine is never opened.
+- A file outside the project that the record names as a source is opened in your editor
+  only after you said yes to its whole path. It is never run, and a path on another
+  machine is never opened.
 - `SIUI_KEEP_KEY=1` keeps one key across starts. Use it only on a machine that is yours
   alone.
 - The plugin API of Claude Code is early-access. See the README for the versions tested.
