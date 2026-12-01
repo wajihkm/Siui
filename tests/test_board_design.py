@@ -628,6 +628,39 @@ class Design(unittest.TestCase):
         self.assertEqual([one.get("outside") for one in opens], [None, None, True], opens)
         self.assertEqual(seen["toastAfterNo"], "", "a no opened something, or said so")
         self.assertEqual(seen["toastAfterYes"], "Opened in VS Code")
+    def test_no_label_chains_its_parts_with_middle_dots(self):
+        # "World 3 · page-shape · 5 worlds" reads as a template and slowly: a label says its parts with a colon and
+        # commas. One dot between two things may stand (the board's name and the project's; a mark and its line).
+        seen, _ = self.look("""
+          const chains = [], known = new Set();
+          let dotted = 0;
+          const look = where => {
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+              if (n.nodeValue.indexOf('\u00b7') < 0) continue;
+              const el = n.parentElement;
+              if (!el || el.closest('script, style, title, #hostile-result, .sr') || !el.getClientRects().length) continue;
+              dotted += 1;
+              // The words of the label the text is part of: its own element, or the row it sits in when that is a short one.
+              const row = el.closest('h2, button, summary, .sub, .kv > span, .mark, .sum, .agent, #meta, .place, option') || el;
+              const words = row.textContent.replace(/\\s+/g, ' ').trim();
+              const count = (words.match(/\u00b7/g) || []).length;
+              if (count >= 2 && words.length < 240 && !known.has(words)) { known.add(words); chains.push(`${words.slice(0, 110)} at ${where}`); }
+            }
+          };
+          out.worlds = await everywhere(look);
+          for (const id of ['infoBtn']) { const el = document.getElementById(id); if (el) { press(el); await sleep(250); look(id); document.querySelectorAll('dialog[open]').forEach(d => d.close()); } }
+          out.chains = chains.slice(0, 20); out.dotted = dotted;
+          out.header = [document.getElementById('title').textContent, document.getElementById('meta').textContent];
+          out.chip = document.querySelector('#worldstrip .wchip.here > span:not(.ico)').textContent.trim();
+          out.bar = (document.getElementById('live') || {}).textContent;
+        """, budget=60000)
+        self.assertGreaterEqual(seen["worlds"], 6)
+        self.assertEqual(seen["chains"], [], "a label chains its parts with middle dots")
+        self.assertEqual(seen["header"][0], "Siui \u00b7 Demo")
+        self.assertRegex(seen["header"][1], r"^(side quests|world \d+: [\w-]+)(, \d+ worlds)?$")
+        self.assertRegex(seen["chip"], r"^(Side quests|World \d+: )")
+        self.assertNotIn("\u00b7", seen["bar"])
 
     def test_the_strip_speaks_the_universes_words(self):
         universe = self.classic()
