@@ -527,8 +527,12 @@ class Design(unittest.TestCase):
         state["status"] = {"state": "idle", "detail": "", "at": 1760000000000, "mode": "on", "model": "a model"}
         seen, _ = walk_page(BROWSER, state, self.classic(), budget=40000, driver="(async () => {" + LEAVE + """
           if (!sessionStorage.getItem('test.second')) {
+            // The board is drawn first: by then this browser holds the board's key, which the page opened again
+            // needs (the key came in the address, and the address no longer has it). Everything else kept here goes.
+            for (let i = 0; i < 80 && !document.querySelector('#map svg'); i += 1) await sleep(100);
+            await sleep(300);
             sessionStorage.setItem('test.second', '1');
-            localStorage.clear();
+            Object.keys(localStorage).filter(name => name !== 'siui.key').forEach(name => localStorage.removeItem(name));
             localStorage.setItem('game-board.scheme', 'dark');
             localStorage.setItem('game-board.run', 'demo/world-1');
             localStorage.setItem('game-board.selected.demo/world-1', '1-2');
@@ -545,13 +549,15 @@ class Design(unittest.TestCase):
           for (let i = 0; i < 80 && !document.querySelector('#map svg'); i += 1) await sleep(100);
           await sleep(500);
           const keys = Object.keys(localStorage).sort();
-          leave({ old: keys.filter(k => k.indexOf('game-board.') === 0), scheme: document.documentElement.dataset.scheme,
+          leave({ nokey: !document.getElementById('nokey').hidden, held: !!localStorage.getItem('siui.key'),
+                  old: keys.filter(k => k.indexOf('game-board.') === 0), scheme: document.documentElement.dataset.scheme,
                   moved: keys.filter(k => /^siui\\.selected\\.demo\\/world-[1-3][0-9]$/.test(k)).length, others: keys.filter(k => k.indexOf('other.') === 0).length,
                   panel: [localStorage.getItem('siui.now'), localStorage.getItem('siui.nowmode')],
                   kept: [localStorage.getItem('siui.scheme'), localStorage.getItem('siui.run'), localStorage.getItem('siui.selected.demo/world-1'), localStorage.getItem('siui.sound')],
                   shown: (document.querySelector('#worldstrip .wchip.here') || {}).dataset ? document.querySelector('#worldstrip .wchip.here').dataset.run : null,
-                  stage: (document.querySelector('#panel .stephead .lvl') || {}).textContent });
+                  stage: (document.querySelector('#panel .stephead .lvl') || {}).textContent || '' });
         })();""")
+        self.assertEqual((seen["held"], seen["nokey"]), (True, False), "the page opened again has no key, so the test proves nothing of the board")
         self.assertEqual(seen["old"], [], "a choice kept under the first name was left behind at the first load")
         self.assertEqual((seen["moved"], seen["others"]), (30, 12))
         self.assertEqual(seen["panel"], ["closed", "float"])
