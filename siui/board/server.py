@@ -1711,18 +1711,25 @@ class Board:
             last = (ran.stderr or ran.stdout).strip().split("\n")[0] or "the editor refused"
         return {"ok": False, "error": last or "could not open it"}
 
-    def should_stop(self, just_woke=False):
+    def should_stop(self, just_woke=False, turn_began=None):
         """Whether to end: a stop file, or a heartbeat the plugin stopped renewing. `just_woke`: the machine slept and
         the heartbeat it wakes to is old through no fault of the plugin, whose next one is up to thirty seconds
-        away; only a stop file ends the server then."""
+        away; only a stop file ends the server then. `turn_began`: when the caller's turn began. A sleep begins
+        wherever a program happens to be: when the clock read here is far past that, the machine slept inside the
+        turn, the heartbeat is old for the same reason, and the caller's next turn will see the gap for itself."""
         if os.path.exists(self.path("stop")):
             return True
         if just_woke:
             return False
-        heartbeat = self.path("heartbeat")
-        if not os.path.exists(heartbeat):
-            return time.time() - self.started > 180
-        return time.time() - os.path.getmtime(heartbeat) > 180
+        # The heartbeat first, the clock after it: a sleep between the two then shows in the clock, not as an old heartbeat.
+        try:
+            beaten = os.path.getmtime(self.path("heartbeat"))
+        except OSError:
+            beaten = self.started
+        now = time.time()
+        if turn_began is not None and now - turn_began > 30:
+            return False
+        return now - beaten > 180
 
 
 def make_handler(board):
@@ -2045,7 +2052,7 @@ def main():
             if now_time - last_turn > 30:
                 woke_until = now_time + 90
             last_turn = now_time
-            if board.should_stop(just_woke=now_time < woke_until):
+            if board.should_stop(just_woke=now_time < woke_until, turn_began=now_time):
                 try:
                     os.remove(board.path("server.json"))
                 except OSError:

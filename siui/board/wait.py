@@ -15,7 +15,9 @@ waits.
 
 A machine that slept wakes with a stale mark: the page has not polled yet. So
 after a gap in this program's own loop the mark is given a moment before it is
-judged, and the card stays on the board.
+judged, and the card stays on the board. A sleep begins wherever the loop happens
+to be, not only in its pause: the gap is looked for at the top of a turn and again
+where the mark is judged.
 """
 
 import json
@@ -121,12 +123,21 @@ def main():
                         sys.exit(6)
             except (OSError, ValueError, AttributeError):
                 pass
-            if time.time() >= judged_from:
-                try:
-                    if time.time() - os.path.getmtime(alive) > STALE_SECONDS:
-                        sys.exit(4)
-                except OSError:
-                    sys.exit(4)
+            # The page's mark first, the time after it: in that order a sleep that begins between the two shows as a
+            # gap in this turn, never as a mark gone stale. (Read the other way round, or with the time read twice,
+            # a machine that slept just there woke to a card sent back to the chat at once.)
+            try:
+                marked = os.path.getmtime(alive)
+            except OSError:
+                marked = None
+            seen = time.time()
+            if seen - now > GAP_SECONDS:
+                # The sleep the top of the loop looks for, met in the middle of a turn: the same moment for the page.
+                judged_from = seen + GRACE_SECONDS
+                deadline += seen - now
+                last_turn = seen
+            elif seen >= judged_from and (marked is None or seen - marked > STALE_SECONDS):
+                sys.exit(4)
         time.sleep(POLL_SECONDS)
     sys.exit(3)
 

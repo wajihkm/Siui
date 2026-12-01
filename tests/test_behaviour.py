@@ -6,7 +6,9 @@ The real server and the real wait script, on folders of the test's own. Standard
     python3 -m unittest discover -s tests -v
 """
 import argparse
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -16,6 +18,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hostile  # noqa: E402
@@ -148,6 +151,16 @@ class Leaving(unittest.TestCase):
         os.utime(heartbeat, (old, old))
         self.assertTrue(self.board.should_stop(), "a plugin that stopped beating no longer ends the server")
         self.assertFalse(self.board.should_stop(just_woke=True), "the server left before the plugin could beat again")
+        # A sleep that began inside the watchdog's own turn, after it had looked at its clock: the turn began hours
+        # ago by the clock read now, and the heartbeat is old for the same reason. The server stays.
+        self.assertFalse(self.board.should_stop(turn_began=time.time() - 4 * 3600), "a machine that slept in the middle of the watchdog's turn woke to no server")
+        # A turn that began just now and a heartbeat hours old: the plugin is gone, and so is the server.
+        self.assertTrue(self.board.should_stop(turn_began=time.time()))
+        # No heartbeat at all counts from the server's own start, as before.
+        os.remove(heartbeat)
+        self.assertFalse(self.board.should_stop(turn_began=time.time()))
+        with mock.patch.object(self.board, "started", time.time() - 600):
+            self.assertTrue(self.board.should_stop(turn_began=time.time()))
         with open(self.board.path("stop"), "w", encoding="utf-8"):
             pass
         self.assertTrue(self.board.should_stop(just_woke=True), "a stop file must end it at once")
@@ -299,6 +312,53 @@ class Waiting(unittest.TestCase):
             if waiting.poll() is None:
                 waiting.kill()
             waiting.stdout.close()
+
+    def with_a_sleep_before(self, reading, answered=True):
+        """Runs the wait in this process on a clock of the test's own, which jumps an hour just before the wait reads
+        the time for the `reading`-th time: a machine goes to sleep wherever the loop happens to be, not only in its
+        pause. The page's mark keeps its real time, so after the jump it is an hour old, as after a sleep. Three
+        pauses on, the page has polled again and the person answers (`answered`). Returns (exit code, output)."""
+        spec = importlib.util.spec_from_file_location(f"siui_wait_{reading}", WAIT)
+        waiting = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(waiting)
+        clock = {"now": time.time(), "readings": 0, "pauses": 0}
+
+        def told():
+            clock["readings"] += 1
+            if clock["readings"] == reading:
+                clock["now"] += 3600
+            return clock["now"]
+
+        def paused(seconds):
+            clock["now"] += seconds
+            clock["pauses"] += 1
+            if clock["pauses"] == 3 and answered:
+                self.write("inbox-answer.json", {"id": "stack", "answer": "Yes"})
+            if clock["pauses"] > 600:
+                raise AssertionError("the wait never ended")
+
+        said = io.StringIO()
+        with mock.patch.object(waiting.time, "time", told), mock.patch.object(waiting.time, "sleep", paused), \
+                mock.patch.object(sys, "argv", ["wait.py", self.run_folder, "stack", "120", "board"]), contextlib.redirect_stdout(said):
+            with self.assertRaises(SystemExit) as ended:
+                waiting.main()
+        return ended.exception.code, said.getvalue(), clock
+
+    def test_a_sleep_that_begins_anywhere_in_the_loop_keeps_the_card(self):
+        # The first two readings are made before the loop turns. From the third on, every reading of four turns:
+        # the top of a turn, and the look at the page's mark in its middle.
+        for reading in range(3, 14):
+            code, said, clock = self.with_a_sleep_before(reading)
+            self.assertEqual((code, said.strip()), (0, '{"answer": "Yes"}'), f"the card left the board: the machine slept just before the wait's reading {reading} of the time")
+            self.assertEqual(clock["pauses"], 3, reading)
+
+    def test_after_a_sleep_the_page_has_its_moment_and_no_more(self):
+        # The page never polls again: the card goes back to the chat once the moment has passed, not before, not never.
+        for reading in (3, 4, 5, 6):
+            code, _, clock = self.with_a_sleep_before(reading, answered=False)
+            self.assertEqual(code, 4, reading)
+            self.assertGreaterEqual(clock["pauses"], 195, f"reading {reading}: the card left after {clock['pauses'] / 10} seconds")
+            self.assertLessEqual(clock["pauses"], 205, reading)
 
     def test_the_wait_renews_its_sessions_beat_and_no_other_file(self):
         beat = os.path.join(self.run_folder, "session-abc")
