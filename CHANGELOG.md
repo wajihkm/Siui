@@ -2,38 +2,10 @@
 
 Every release of Siui, newest first. Versions are plain numbers, and so are the tags.
 
-## Unreleased
-
-The two findings 1.3.0 left open are closed here.
-
-### Security
-
-- A file outside the project that the record names as a source is opened in your editor
-  only after you said yes to its whole path. A click alone opened it before. This was the
-  last open security finding of the review.
-
-### Changed
-
-- Labels say their parts with a colon and commas: "World 3: page-shape", "4 cards
-  answered, 1 ahead, 4 open". The chains of middle dots are gone from what you read;
-  tooltips and exports are as they were.
-- The ten other themed universes wear the plain world icons too. Each drew one motif
-  nine times with a small badge, and at the size of the strip no kind could be told from
-  another. Their own look stays in the tiles, the marks, the words and the colours.
-
-### Fixed
-
-- A question on the board that was put again before the browser had reported the closing
-  of the one before took that late report for its own answer, a no; the yes that followed
-  did nothing. A question now ignores a closing that is not its own.
-- A machine that went to sleep at one point of the wait for a card's answer woke to the
-  card sent back to the chat. A sleep is now seen wherever it begins, by the wait and by
-  the board server's watchdog.
-
-## 1.3.0 (2026-11-30)
+## 1.3.0 (2026-12-01)
 
 The release that closes the review of November 2026: its findings on security, data
-safety, behaviour, tests and design are addressed, but for the two under "Still open".
+safety, behaviour and design are addressed, and the plugin has tests.
 
 ### The board's new look
 
@@ -47,9 +19,12 @@ safety, behaviour, tests and design are addressed, but for the two under "Still 
 - Narrow windows and phones show the whole board in one column, the card first.
 - Keyboard and screen readers: worlds, stages and blocks are buttons, focus stays put
   when a section is drawn again, a new card is announced.
-- Fifteen world icons in one colour, matched to a world by the words of its pack's name.
+- Fifteen world icons in one colour, matched to a world by the words of its pack's name,
+  in every universe.
 - Each themed universe keeps its own colour for what is finished. The Software
-  universe's icons are redrawn. Six universes gained their status words and their voice.
+  universe's marks are redrawn. Six universes gained their status words and their voice.
+- Labels say their parts with a colon and commas: "World 3: page-shape", "4 cards
+  answered, 1 ahead, 4 open".
 - An article on eye comfort: [docs/eye-comfort.md](docs/eye-comfort.md).
 
 ### Behaviour
@@ -62,35 +37,7 @@ safety, behaviour, tests and design are addressed, but for the two under "Still 
 - A decision's Output shows the turn it was answered in, or says why there is none.
 - An answer once given is never lost, whatever fails after it.
 
-### Fixed
-
-- `/siui on <pack>` and `/siui back` now reach the chat. The engine refuses a prompt sent
-  from inside a command, and the refusal went unheard.
-- After `/siui on` with no task the board says idle, not working.
-- A world picked on the roadmap is brought into view.
-- A section that fails to draw is reported on the bar at once.
-- With reduced motion, the page moves to a place at once and no longer glides there.
-- The board's server starts at once on macOS.
-
-### Under the hood
-
-- Tests: 153 for the server, the page and the record's file, on Linux, Windows and macOS
-  at every push; 69 for the plugin's hooks, on Linux.
-- What the page keeps in the browser moved from `game-board.*` to `siui.*`; choices
-  already made are carried over.
-
-### Still open
-
-- A file outside the project that the record names as a source can be opened in your
-  editor from the board, on a click. It is never run, and a path on another machine is
-  never opened.
-- Some labels still chain their parts with middle dots.
-- Not yet proven: a full Claude Code session on a Mac, and use by people other than the
-  author.
-
-## 1.2.2-beta (2026-11-29)
-
-Keeping work safe.
+### Keeping work safe
 
 - The record's two writers, the plugin and the board, share one lock. Each writes only
   what it changed, so neither takes the other's work.
@@ -98,6 +45,39 @@ Keeping work safe.
 - What the board wrote on a decision stays when its card is answered again.
 - The page draws the card first, and a section that fails takes nothing else with it.
   A note half written and an open fold survive a redraw.
+
+### Security
+
+- A file outside the project that the record names as a source is opened in your editor
+  only after you said yes to its whole path. It is never run, and a path on another
+  machine is never opened.
+
+### Fixed
+
+- `/siui on <pack>` and `/siui back` now reach the chat. The engine refuses a prompt sent
+  from inside a command, and the refusal went unheard.
+- After `/siui on` with no task the board says idle, not working.
+- A machine that went to sleep at one point of the wait for a card's answer woke to the
+  card sent back to the chat. A sleep is now seen wherever it begins.
+- A question on the board that was put again at once took the closing of the one before
+  for its own answer, a no. A question now ignores a closing that is not its own.
+- A world picked on the roadmap is brought into view.
+- A section that fails to draw is reported on the bar at once.
+- With reduced motion, the page moves to a place at once and no longer glides there.
+- The board's server starts at once on macOS.
+
+### Under the hood
+
+- Tests: 163 for the server, the page and the record's file, on Linux, Windows and macOS
+  with Python 3.10 and the newest Python 3, at every push; 69 for the plugin's hooks, on
+  Linux.
+- What the page keeps in the browser moved from `game-board.*` to `siui.*`; choices
+  already made are carried over.
+
+### Not yet proven
+
+- A full Claude Code session on a Mac.
+- Use by people other than the author.
 
 ## 1.2.1 (2026-11-27)
 

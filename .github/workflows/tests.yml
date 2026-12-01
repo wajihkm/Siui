@@ -24,7 +24,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        python: ['3.10', '3.13']
+        # The two ends: the oldest Python the board is meant to run on (Ubuntu 22.04's own), and the newest stable
+        # one, whatever it is on the day: what a newer Python takes away shows here first.
+        python: ['3.10', '3.x']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

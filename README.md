@@ -1,11 +1,10 @@
 # <img src="siui/icon.svg" alt="" width="32"> Siui
 
 > **Status: 1.3.0.** A review in November 2026 found issues in security, data safety,
-> behaviour and design. They are addressed: the last two after 1.3.0, as the
-> [changelog](CHANGELOG.md) says. The board's tests run on Linux, Windows and macOS
-> at every push, the hooks' tests on Linux. Not yet proven: a full Claude Code session on
-> a Mac, and use by people other than its author. See also the
-> [security policy](SECURITY.md).
+> behaviour and design. They are addressed, and the [changelog](CHANGELOG.md) says
+> how. The board's tests run on Linux, Windows and macOS at every push, the hooks' tests
+> on Linux. Not yet proven: a full Claude Code session on a Mac, and use by people other
+> than its author. See also the [security policy](SECURITY.md).
 
 Siui is the Claude Code plugin marketplace `siui`: mods that are easier on the eyes.
 Siui (Super intelligent Ui) is its plugin: the assistant's questions drawn as decision
@@ -43,7 +42,8 @@ every command, the board, the universes, the record and the configuration.
 - A current Claude Code: the VS Code extension, the desktop app or the terminal. The
   plugin API is early-access. 1.3.0 was built and tested on Claude Code 2.1.332; the
   hooks' tests also run on the newest release at every push.
-- Python 3 on PATH, for the board (standard library only; tested on 3.10 and 3.13):
+- Python 3 on PATH, for the board (standard library only; tested on 3.10 and on the
+  newest Python 3):
   `python3`, `python` or `py -3`, the first that answers; `SIUI_PYTHON` in your
   environment names another.
 - `git`, for checkpoints and forks; without it the cards and the board still work.

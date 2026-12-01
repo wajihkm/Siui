@@ -1,11 +1,10 @@
 # <img src="icon.svg" alt="" width="32"> Siui
 
 > **Status: 1.3.0.** A review in November 2026 found issues in security, data safety,
-> behaviour and design. They are addressed: the last two after 1.3.0, as the
-> [changelog](../CHANGELOG.md) says. The board's tests run on Linux, Windows and macOS
-> at every push, the hooks' tests on Linux. Not yet proven: a full Claude Code session on
-> a Mac, and use by people other than its author. See also the
-> [security policy](../SECURITY.md).
+> behaviour and design. They are addressed, and the [changelog](../CHANGELOG.md) says
+> how. The board's tests run on Linux, Windows and macOS at every push, the hooks' tests
+> on Linux. Not yet proven: a full Claude Code session on a Mac, and use by people other
+> than its author. See also the [security policy](../SECURITY.md).
 
 Siui, Super intelligent Ui: a Claude Code plugin. It gives the model one way to ask: a
 decision card. The card is drawn inside Claude Code's own question dialog, so it works
